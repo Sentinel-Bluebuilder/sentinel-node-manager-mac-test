@@ -344,18 +344,23 @@ async function repair() {
 
 // ─── speed: is a slow tunnel ours, or Docker's network on this Mac? ───
 
-async function speed() {
-  const { n, nodeBox } = await deployNode();
-  await rule(nodeBox, 'before the speed test');
-  const bytes = 50_000_000;
+/** The same file without a tunnel: the host slows down clients that fetch too much, so this is the control. */
+const directDownload = (bytes) => {
   const CURL = ['-4', '-s', '-m', '150', '-o', '/dev/null', '-w', 'got %{size_download} http %{http_code} in %{time_total}s at %{speed_download} B/s', `https://speed.cloudflare.com/__down?bytes=${bytes}`];
-  const direct = (name, file, args) => check(name, async () => {
+  return (name, file, args) => check(name, async () => {
     const out = await new Promise((resolve) => {
       execFile(file, [...args, ...CURL], { timeout: 170_000 }, (err, o, e) => resolve(`${o}${e}${err ? ` [${err.message.split('\n')[0].slice(0, 120)}]` : ''}`.trim()));
     });
     assert(out.includes(`got ${bytes} `), out.slice(0, 300) || 'no output');
     return out;
   });
+};
+
+async function speed() {
+  const { n, nodeBox } = await deployNode();
+  await rule(nodeBox, 'before the speed test');
+  const bytes = 50_000_000;
+  const direct = directDownload(bytes);
   const image = (await docker('inspect', '--format', '{{.Config.Image}}', nodeBox)).text.trim();
   for (const t of [1, 2]) {
     await direct(`(a) the Mac itself, try ${t}`, '/usr/bin/curl', []);
@@ -380,13 +385,17 @@ async function offload() {
   await rule(nodeBox, 'before the offload test');
   await makeTools();
   const bytes = 50_000_000;
+  const direct = directDownload(bytes);
+  const control = (when) => direct(`control, no tunnel, ${when}`, 'docker', ['exec', nodeBox, 'curl']);
   /** 50 MB with a capture of the tunnel (headers only) and the counters around it. */
   const measured = async (p, label) => {
     const dev = TUNNEL[p];
     const stats = `ip -s link show ${dev}; tc -s filter show dev eth0 ingress; grep -E '^(Ip|Tcp|Udp):' /proc/net/snmp; for d in eth0 ${dev}; do echo "## $d"; ethtool -k $d | grep -E 'checksumming|segmentation|receive-offload'; done`;
+    await control(`before ${p} ${label}`);
     const before = await tools(nodeBox, stats);
     const cap = tools(nodeBox, `timeout -s INT 110 tcpdump -ni ${dev} -B 16384 -vv -c 4000 'tcp src port 443' 2>&1 | grep -oE '(correct|incorrect)|length [0-9]+$' | paste - - | awk '{w=$1; l=$3; k=(l==0?"0":l<=1448?"1-1448":"over 1448"); c[w" length "k]++} END{for(x in c) print c[x], x}'`);
     const ok = await bigDownload(n.id, nodeBox, p, bytes);
+    await control(`after ${p} ${label}`);
     const packets = (await cap).text.trim();
     const after = await tools(nodeBox, stats);
     fs.appendFileSync(path.join(T, 'net-offload.txt'), `\n===== ${stamp()} ${label} ${p}\n--- packets towards the client\n${packets}\n--- before\n${before.text}\n--- after\n${after.text}\n`);
