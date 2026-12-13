@@ -1,0 +1,191 @@
+# Sentinel Node Manager (Solana devnet) on an Intel Mac with Docker Desktop. Started by hand only.
+name: commands-from-docker
+on:
+  workflow_dispatch:
+permissions:
+  contents: write   # encrypted logs and key backups go to this run's release
+concurrency:
+  group: devnet-wallet   # one wallet: never two chain jobs at once
+defaults:
+  run:
+    shell: bash
+jobs:
+  commands:
+    name: Commands from docker on
+    runs-on: macos-15-intel
+    timeout-minutes: 359
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      EXPECT_ADDRESS: F1JP1t761qTbbmPbNzni3NkN4G9HxxTDAmXeBXPQTMXg
+      HELIUS_RPC_URL: ${{ secrets.HELIUS_RPC_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      WATCH_ADDRESS: ${{ secrets.WATCH_ADDRESS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        timeout-minutes: 3
+        run: |
+          cp -R app "$RUNNER_TEMP/src"
+          { echo "JOB_T0=$(date +%s)"; echo "SRC=$RUNNER_TEMP/src"; echo "TEST_KEYFILE=$RUNNER_TEMP/test-key.json"; echo "SSH_KEYFILE=$RUNNER_TEMP/ssh-test-key"; } >> "$GITHUB_ENV"
+          KEY="${HELIUS_RPC_URL##*key=}"; echo "::add-mask::${KEY%%&*}"
+          gh release view "run-$GITHUB_RUN_ID" > /dev/null 2>&1 || gh release create "run-$GITHUB_RUN_ID" --prerelease --title "run $GITHUB_RUN_ID" --notes "Evidence and encrypted keys"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build and Docker Desktop, side by side
+        timeout-minutes: 20
+        run: |
+          nohup curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg > "$RUNNER_TEMP/dmg.log" 2>&1 & echo $! > "$RUNNER_TEMP/dmg.pid"
+          (cd "$SRC" && npm ci --no-audit --no-fund && npm run package:dir) > "$RUNNER_TEMP/build.log" 2>&1 & BUILD=$!
+          while kill -0 "$(cat "$RUNNER_TEMP/dmg.pid")" 2>/dev/null; do sleep 2; done
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          open -a Docker
+          command -v docker || { echo "docker is not on PATH after the install; added for the scripts"; echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"; }
+          until docker info > /dev/null 2>&1; do sleep 3; done
+          docker version --format '{{.Server.Platform.Name}} {{.Server.Version}}'
+          wait "$BUILD" || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          echo "ready at second $(( $(date +%s) - JOB_T0 ))"
+      - name: Keys and app start
+        timeout-minutes: 3
+        env:
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          (umask 077; printf '%s' "$TEST_KEY" > "$TEST_KEYFILE"; printf '%s\n' "$SSH_KEY" > "$SSH_KEYFILE")
+          nohup bash mac/keysaver.sh > "$RUNNER_TEMP/keysaver.log" 2>&1 &
+          bash mac/app.sh start > "$RUNNER_TEMP/app-start.log" 2>&1 || { bash mac/save.sh app-start; exit 1; }
+
+      - name: Node image
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          STOP_AT: '42'
+        run: |
+          bash mac/phase.sh image 999 node "$SRC/bin/sentinel-node-manager.js" -e program.status
+
+      - name: Deploy a local node
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          STOP_AT: '55'
+        run: |
+          bash mac/phase.sh deploy 999 env PROTOCOLS=wireguard node mac/proto.mjs deploy
+
+      - name: docker
+        continue-on-error: true
+        timeout-minutes: 18
+        env:
+          STOP_AT: '83'
+        run: |
+          bash mac/watch-docker.sh > "$RUNNER_TEMP/docker-watch.txt" & W=$!
+          rc=0; bash mac/phase.sh docker 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase docker || rc=$?
+          kill $W || true; exit $rc
+
+      - name: client
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          STOP_AT: '87'
+        run: |
+          bash mac/phase.sh client 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase client
+
+      - name: remote
+        continue-on-error: true
+        timeout-minutes: 22
+        env:
+          STOP_AT: '107'
+        run: |
+          bash mac/phase.sh remote 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase remote --ssh-host "$SSH_HOST" --ssh-port 22022 --ssh-user "$SSH_USER" --ssh-key "$SSH_KEYFILE" --port 26100
+
+      - name: Restart the app
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          bash mac/app.sh restart >> "$RUNNER_TEMP/app-start.log" 2>&1
+
+      - name: reconnect
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          STOP_AT: '117'
+        run: |
+          bash mac/phase.sh reconnect 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase reconnect --ssh-host "$SSH_HOST" --ssh-port 22022 --ssh-user "$SSH_USER" --ssh-key "$SSH_KEYFILE" --port 26100
+
+      - name: lose (app stopped)
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          bash mac/app.sh stop >> "$RUNNER_TEMP/app-start.log" 2>&1; rm -f "$HOME/.sentinel-node-manager-solana/cli.sock"
+          bash mac/phase.sh lose 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase lose --ssh-host "$SSH_HOST" --ssh-port 22022 --ssh-user "$SSH_USER" --ssh-key "$SSH_KEYFILE" --port 26100 || true
+          bash mac/app.sh start >> "$RUNNER_TEMP/app-start.log" 2>&1
+
+      - name: adopt
+        continue-on-error: true
+        timeout-minutes: 18
+        env:
+          STOP_AT: '135'
+        run: |
+          bash mac/phase.sh adopt 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase adopt --ssh-host "$SSH_HOST" --ssh-port 22022 --ssh-user "$SSH_USER" --ssh-key "$SSH_KEYFILE" --port 26100
+
+      - name: remove (both nodes)
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          STOP_AT: '145'
+        run: |
+          bash mac/phase.sh remove 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase remove
+
+      - name: The test server refuses this login for 100 minutes
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          bash mac/lock-login.sh
+
+      - name: bond (waits for the unlock, 1 h)
+        continue-on-error: true
+        timeout-minutes: 78
+        env:
+          STOP_AT: '217'
+        run: |
+          bash mac/phase.sh bond 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase bond
+
+      - name: forget
+        continue-on-error: true
+        timeout-minutes: 22
+        env:
+          STOP_AT: '235'
+        run: |
+          bash mac/phase.sh forget 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase forget --ssh-host "$SSH_HOST" --ssh-port 22022 --ssh-user "$SSH_USER" --ssh-key "$SSH_KEYFILE" --port 26100
+
+      - name: coverage
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          STOP_AT: '242'
+        run: |
+          bash mac/phase.sh coverage 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase coverage
+
+      - name: Cleanup (remove every node, return the funds)
+        if: always()
+        timeout-minutes: 10
+        run: |
+          [ -n "${JOB_T0:-}" ] || exit 0
+          tail -30 "$RUNNER_TEMP/keysaver.log" || true
+          [ -f "$RUNNER_TEMP/app.pid" ] || { echo 'the app never started: nothing to clean'; exit 0; }
+          docker info > /dev/null 2>&1 || { open -a Docker; for i in $(seq 1 60); do docker info > /dev/null 2>&1 && break; sleep 5; done; }
+          kill -0 "$(cat "$RUNNER_TEMP/app.pid")" 2>/dev/null || { rm -f "$HOME/.sentinel-node-manager-solana/cli.sock"; bash mac/app.sh start; }
+          bash mac/phase.sh cleanup 999 env NOWAIT=1 node mac/money.mjs cleanup
+      - name: Result
+        if: always()
+        timeout-minutes: 3
+        run: |
+          rm -f "$TEST_KEYFILE" "$SSH_KEYFILE"
+          cat "$RUNNER_TEMP/phases.txt"
+          bash mac/save.sh final
+          awk -F'\t' '$2 != 0 { bad = 1 } END { exit bad }' "$RUNNER_TEMP/phases.txt"

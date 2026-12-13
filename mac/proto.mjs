@@ -441,8 +441,9 @@ try {
   else if (process.argv[2] === 'repair') await repair();
   else if (process.argv[2] === 'spare') await spare();
   else if (process.argv[2] === 'speed') await speed();
+  else if (process.argv[2] === 'deploy') await deployNode();
   else if (process.argv[2] === 'offload') await offload();
-  else throw new Error('use: tests | repair | spare | speed | offload');
+  else throw new Error('use: tests | repair | spare | speed | offload | deploy');
 } catch (err) {
   failed += 1;
   log(`FAIL  ${process.argv[2]}: ${err.message}`);
