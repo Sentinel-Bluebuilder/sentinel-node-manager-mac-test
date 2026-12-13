@@ -1,5 +1,5 @@
 # Sentinel Node Manager (Solana devnet) on an Intel Mac with Docker Desktop. Started by hand only.
-name: commands-from-docker
+name: commands-continued
 on:
   workflow_dispatch:
 permissions:
@@ -91,16 +91,6 @@ jobs:
           STOP_AT: '65'
         run: |
           bash mac/phase.sh extras 999 node mac/extras.mjs
-
-      - name: docker
-        continue-on-error: true
-        timeout-minutes: 18
-        env:
-          STOP_AT: '83'
-        run: |
-          bash mac/watch-docker.sh > "$RUNNER_TEMP/docker-watch.txt" & W=$!
-          rc=0; bash mac/phase.sh docker 999 node "$SRC/tests/e2e/cli-rest.mjs" --phase docker || rc=$?
-          kill $W || true; exit $rc
 
       - name: client
         continue-on-error: true

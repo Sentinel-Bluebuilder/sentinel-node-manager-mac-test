@@ -1,0 +1,36 @@
+name: docker-probe
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  probe:
+    name: Docker Desktop start
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, start, quit, start again
+        timeout-minutes: 16
+        run: |
+          gh release create "run-$GITHUB_RUN_ID" --prerelease --title "run $GITHUB_RUN_ID" --notes "Docker probe"
+          nohup bash mac/heartbeat.sh > /dev/null 2>&1 &
+          # Hard limit of its own: ends everything this step started, even if the runner does not.
+          (sleep 840; echo "HARD LIMIT"; pkill -f /Applications/Docker.app; kill -9 $$) &
+          (while true; do echo "alive $(date -u +%T)"; sleep 10; done) &
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          curl -fsSL --retry 3 -m 300 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg; echo "downloaded $(date -u +%T)"
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"; echo "attached $(date -u +%T)"
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"; echo "installed $(date -u +%T)"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' /Applications/Docker.app/Contents/Info.plist
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
+          ready() { T=$(date +%s); until limit 20 docker info > /dev/null 2>&1; do [ $(( $(date +%s) - T )) -gt 240 ] && { echo "$1: NOT ready after 240 s"; return 1; }; sleep 3; done; echo "$1: ready after $(( $(date +%s) - T )) s, engine $(limit 20 docker version --format '{{.Server.Version}}')"; }
+          rc=0
+          open -a Docker; ready "first start" || rc=1
+          limit 60 osascript -e 'quit app "Docker"' || echo "quit command exit $?"; sleep 20
+          open -a Docker; ready "second start" || rc=1
+          tail -20 "$HOME/Library/Containers/com.docker.docker/Data/log/host/"com.docker.backend*.log | cut -c1-300 || true
+          exit $rc

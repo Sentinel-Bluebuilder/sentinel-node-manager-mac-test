@@ -575,7 +575,9 @@ const phases = {
     } else {
       const reachable = async () => (await call('docker.overview', 60_000)).reachable;
       const until = async (want, minutes) => {
-        for (let i = 0; i < minutes * 12; i += 1) {
+        // By the clock: with a hung Docker each question can take a minute, so counting tries ran for hours.
+        const end = Date.now() + minutes * 60_000;
+        while (Date.now() < end) {
           if ((await reachable()) === want) return;
           await sleep(5_000);
         }
