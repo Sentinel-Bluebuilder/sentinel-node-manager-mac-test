@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "جاکلیدی سیستم‌عامل در دسترس نیست؛ رمزگشایی پشتیبان ممکن نیست.",
   "Failed to decrypt backup: {decrypt}": "رمزگشایی پشتیبان ناموفق بود: {decrypt}",
   "CLI server is not running. Start it first.": "سرور CLI اجرا نمی‌شود. ابتدا آن را اجرا کنید.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "«باز کردن در PowerShell» فقط برای Windows است. در macOS / Linux این را اجرا کنید: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "کلید نودی در این پوشه نیست (دست‌نخورده ماند)",
   "this node is already in the list": "این نود از قبل در فهرست است",
   "no open node on chain for this key (removed or never opened; left alone)": "نود بازی برای این کلید روی زنجیره نیست (حذف شده یا هرگز باز نشده؛ دست‌نخورده ماند)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "درآمد دوباره خوانده نشد. این ارقام مربوط به {when} است.",
   "The earnings could not be read again. These figures may be old.": "درآمد دوباره خوانده نشد. این ارقام ممکن است قدیمی باشد.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop هنوز در حال اجراست. آن را از منوی خودش ببندید یا از بستن اجباری استفاده کنید.",
-  "Your Mac could not open Docker Desktop.": "مک شما نتوانست Docker Desktop را باز کند."
+  "Your Mac could not open Docker Desktop.": "مک شما نتوانست Docker Desktop را باز کند.",
+  "Copied. Paste it into your terminal.": "کپی شد. آن را در ترمینال بچسبانید.",
+  "Copy the command that connects your terminal to this server": "فرمانی را که ترمینال را به این سرور وصل می‌کند کپی کنید",
+  "Copy terminal command": "کپی فرمان ترمینال",
+  "Active in a terminal — read-only here": "در یک ترمینال فعال است — اینجا فقط خواندنی",
+  "Locked — a terminal is the active client": "قفل — یک ترمینال کلاینت فعال است",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "کلاینت خط فرمان به Node.js نیاز دارد. آن را از https://nodejs.org نصب و برنامه را دوباره اجرا کنید."
 }

@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "OS 키체인을 사용할 수 없어 백업을 복호화할 수 없습니다.",
   "Failed to decrypt backup: {decrypt}": "백업 복호화 실패: {decrypt}",
   "CLI server is not running. Start it first.": "CLI 서버가 실행되고 있지 않습니다. 먼저 시작하세요.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "PowerShell에서 열기는 Windows 전용입니다. macOS / Linux에서는 다음을 실행하세요: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "이 폴더에 노드 키가 없습니다 (그대로 둠)",
   "this node is already in the list": "이 노드는 이미 목록에 있습니다",
   "no open node on chain for this key (removed or never opened; left alone)": "이 키로 체인에 열린 노드가 없습니다 (제거되었거나 열린 적 없음, 그대로 둠)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "수익을 다시 읽을 수 없습니다. 이 수치는 {when} 기준입니다.",
   "The earnings could not be read again. These figures may be old.": "수익을 다시 읽을 수 없습니다. 이 수치는 오래된 것일 수 있습니다.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop이 아직 실행 중입니다. Docker 메뉴에서 종료하거나 강제 종료를 사용하세요.",
-  "Your Mac could not open Docker Desktop.": "Mac이 Docker Desktop을 열지 못했습니다."
+  "Your Mac could not open Docker Desktop.": "Mac이 Docker Desktop을 열지 못했습니다.",
+  "Copied. Paste it into your terminal.": "복사했습니다. 터미널에 붙여 넣으세요.",
+  "Copy the command that connects your terminal to this server": "터미널을 이 서버에 연결하는 명령 복사",
+  "Copy terminal command": "터미널 명령 복사",
+  "Active in a terminal — read-only here": "터미널에서 사용 중 — 여기서는 읽기 전용",
+  "Locked — a terminal is the active client": "잠김 — 터미널이 활성 클라이언트입니다",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "명령줄 클라이언트에는 Node.js가 필요합니다. https://nodejs.org 에서 설치한 뒤 앱을 다시 시작하세요."
 }

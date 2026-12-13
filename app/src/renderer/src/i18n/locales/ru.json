@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "Хранилище ключей системы недоступно — копию нельзя расшифровать.",
   "Failed to decrypt backup: {decrypt}": "Не удалось расшифровать копию: {decrypt}",
   "CLI server is not running. Start it first.": "Сервер CLI не запущен. Сначала запустите его.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "«Открыть в PowerShell» работает только в Windows. В macOS / Linux выполните: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "в этой папке нет ключа ноды (не тронута)",
   "this node is already in the list": "эта нода уже в списке",
   "no open node on chain for this key (removed or never opened; left alone)": "для этого ключа нет открытой ноды в сети (удалена или не открывалась; не тронута)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "Не удалось снова прочитать доход. Эти цифры получены {when}.",
   "The earnings could not be read again. These figures may be old.": "Не удалось снова прочитать доход. Эти цифры могут быть устаревшими.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop всё ещё работает. Закройте его через его меню или используйте принудительное завершение.",
-  "Your Mac could not open Docker Desktop.": "Mac не удалось открыть Docker Desktop."
+  "Your Mac could not open Docker Desktop.": "Mac не удалось открыть Docker Desktop.",
+  "Copied. Paste it into your terminal.": "Скопировано. Вставьте в терминал.",
+  "Copy the command that connects your terminal to this server": "Скопировать команду, которая подключает терминал к этому серверу",
+  "Copy terminal command": "Скопировать команду для терминала",
+  "Active in a terminal — read-only here": "Активно в терминале — здесь только чтение",
+  "Locked — a terminal is the active client": "Заблокировано — активный клиент: терминал",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "Клиенту командной строки нужен Node.js. Установите его с https://nodejs.org и перезапустите приложение."
 }

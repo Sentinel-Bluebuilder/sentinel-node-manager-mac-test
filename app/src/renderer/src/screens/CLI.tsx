@@ -5,31 +5,7 @@ import { useApp } from '../store/app';
 import { GROUP_LABEL, type CliCommand } from '../lib/cli';
 import { msg, t } from '../i18n';
 
-// Local helper: detect poll-y commands typed inline in the renderer
-// fallback path. The store owns the same set for stream events.
-const RENDERER_POLL_COMMANDS = new Set([
-  'deploy.status',
-  'nodes.list',
-  'nodes.get',
-  'nodes.status',
-  'system.report',
-  'wallet.refreshBalance',
-  'wallet.get',
-  'settings.chainHealth',
-  'cli.status',
-  'updater.status',
-  'events.list',
-  'docker.overview',
-]);
-function rendererCommandFromInput(text: string): string | null {
-  const stripped = text.startsWith('$ ') ? text.slice(2) : text;
-  const tok = stripped.trim().split(/\s+/)[0];
-  return tok || null;
-}
-function rendererIsPollInput(text: string): boolean {
-  const cmd = rendererCommandFromInput(text);
-  return cmd != null && RENDERER_POLL_COMMANDS.has(cmd);
-}
+const WINDOWS = window.api?.platform === 'win32';
 
 const INTRO = msg('Sentinel Node Manager — built-in CLI. Type `help` for the full command list, or click any command on the left to insert it. Use the arrow keys to recall previous commands.');
 
@@ -146,7 +122,7 @@ export function CLI() {
     if (status === 'off') {
       pushToast({
         title: t('Start the CLI server first'),
-        body: t('PowerShell connects to the same server the in-app CLI uses.'),
+        body: WINDOWS ? t('PowerShell connects to the same server the in-app CLI uses.') : undefined,
         tone: 'warn',
       });
       return;
@@ -160,7 +136,12 @@ export function CLI() {
           body: r.error,
           tone: 'error',
         });
+      } else if (r.command) {
+        await navigator.clipboard.writeText(r.command);
+        pushToast({ title: t('Copied. Paste it into your terminal.'), body: r.command, tone: 'success' });
       }
+    } catch (err) {
+      pushToast({ title: t('Could not copy'), body: (err as Error).message, tone: 'error' });
     } finally {
       setServerBusy(false);
     }
@@ -171,13 +152,12 @@ export function CLI() {
   const runLocally = async (line: string, trimmed: string) => {
     // Path used when the CLI server is off — keeps the screen functional
     // even before the user starts the server.
-    const poll = RENDERER_POLL_COMMANDS.has(trimmed.split(/\s+/)[0]);
     setRunning(true);
     try {
       const r = await window.api.cli.exec(trimmed);
-      appendCliOutput(r.ok ? { kind: 'ok', text: r.text, poll } : { kind: 'err', text: r.error ?? t('Unknown error'), poll });
+      appendCliOutput(r.ok ? { kind: 'ok', text: r.text } : { kind: 'err', text: r.error ?? t('Unknown error') });
     } catch (err) {
-      appendCliOutput({ kind: 'err', text: (err as Error).message, poll });
+      appendCliOutput({ kind: 'err', text: (err as Error).message });
     } finally {
       setRunning(false);
     }
@@ -232,8 +212,7 @@ export function CLI() {
     }
 
     // Server off → run in renderer (legacy fallback path).
-    const poll = rendererIsPollInput(`$ ${trimmed}`);
-    appendCliOutput({ kind: 'input', text: `$ ${trimmed}`, poll });
+    appendCliOutput({ kind: 'input', text: `$ ${trimmed}` });
     await runLocally(line, trimmed);
   };
 
@@ -304,7 +283,9 @@ export function CLI() {
       : status === 'app-active'
         ? t('Active in app')
         : status === 'shell-active'
-          ? t('Active in PowerShell — read-only here')
+          ? WINDOWS
+            ? t('Active in PowerShell — read-only here')
+            : t('Active in a terminal — read-only here')
           : t('Active in AI agent — read-only here');
 
   const statusTone =
@@ -409,10 +390,10 @@ export function CLI() {
                 className="btn btn-secondary"
                 onClick={() => void openInPowerShell()}
                 disabled={serverBusy}
-                title={t('Open a PowerShell window connected to this server')}
+                title={WINDOWS ? t('Open a PowerShell window connected to this server') : t('Copy the command that connects your terminal to this server')}
               >
                 <MIcon name="terminal" size={14} />
-                {t('Open in PowerShell')}
+                {WINDOWS ? t('Open in PowerShell') : t('Copy terminal command')}
               </button>
               <button
                 className="btn btn-danger"
@@ -457,7 +438,7 @@ export function CLI() {
                 />
               </div>
             </div>
-            <div className="overflow-auto flex-1 min-h-0">
+            <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0">
               {[...groups.entries()].map(([group, cmds]) => (
                 <div key={group}>
                   <div
@@ -479,12 +460,12 @@ export function CLI() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <code
-                            className="text-[12px] font-medium"
-                            style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}
+                            className="text-[12px] font-medium min-w-0"
+                            style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)', overflowWrap: 'anywhere' }}
                           >
                             {c.name}
                           </code>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               className="btn btn-ghost btn-sm"
                               title={t('Insert into prompt')}
@@ -539,6 +520,7 @@ export function CLI() {
                                 style={{ color: 'var(--text-dim)' }}
                               >
                                 <code
+                                  className="shrink-0"
                                   style={{
                                     color: a.required
                                       ? 'var(--text)'
@@ -550,7 +532,7 @@ export function CLI() {
                                     ? `<${a.name}>`
                                     : `--${a.name}`}
                                 </code>
-                                <span>
+                                <span className="min-w-0" style={{ overflowWrap: 'anywhere' }}>
                                   {a.required ? '' : '(optional) '}
                                   {a.describe}
                                 </span>
@@ -700,7 +682,7 @@ export function CLI() {
                 disabled={running || !promptEnabled}
                 placeholder={
                   isRemoteHolder
-                    ? (status === 'shell-active' ? t('Locked — PowerShell is the active client') : t('Locked — AI agent is the active client'))
+                    ? (status === 'shell-active' ? (WINDOWS ? t('Locked — PowerShell is the active client') : t('Locked — a terminal is the active client')) : t('Locked — AI agent is the active client'))
                     : running
                       ? t('Running…')
                       : t('Type a command, e.g. nodes.list')

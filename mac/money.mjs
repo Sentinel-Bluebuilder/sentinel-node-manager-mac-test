@@ -94,7 +94,8 @@ if (what === 'nodes') {
   const w = await run('wallet.refreshBalance');
   if (w.good && w.json.address === process.env.EXPECT_ADDRESS) {
     const sol = Math.floor((w.json.balanceSOL - KEEP_SOL) * 1e6) / 1e6;
-    if (sol > 0 || w.json.balanceDVPN > 0) {
+    if (process.env.KEEP_FUNDS === '1') log('funds stay in the wallet for the next job');
+    else if (sol > 0 || w.json.balanceDVPN > 0) {
       const line = `wallet.send --to ${BACK_TO} --amount ${w.json.balanceDVPN}${sol > 0 ? ` --sol ${sol}` : ''}`;
       show(line, await run(line));
     }

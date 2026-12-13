@@ -731,6 +731,20 @@ export function nodeCommand(layout: CliLayout): string[] {
   return nodeCommandFor(layout, NODE_HOME);
 }
 
+/**
+ * On a Mac, Docker Desktop hands TCP packets to the node with an unfinished checksum. The kernel's own
+ * WireGuard does not look, but an AmneziaWG or OpenVPN client drops every such packet: it connects and
+ * gets no data (Intel Mac, Docker Desktop 4.102.0, 2026-12-13). So the node's network recomputes them as
+ * they arrive. The rule lives in the container's network, so it is set at every start, before the daemon.
+ */
+export function nodeEntrypoint(entrypoint: string[], platform: NodeJS.Platform = process.platform): string[] | undefined {
+  if (platform !== 'darwin' || !entrypoint.length) return undefined;
+  const rule =
+    'tc qdisc add dev eth0 clsact && tc filter add dev eth0 ingress protocol ip matchall action csum ip4h tcp udp' +
+    ' || echo "checksum rule not set: AmneziaWG and OpenVPN clients may get no data"';
+  return ['/bin/sh', '-c', `${rule}; exec "$0" "$@"`, ...entrypoint];
+}
+
 export async function runNode(opts: RunNodeOptions): Promise<string> {
   const c = await getClient();
   const name = containerName(opts.nodeId);
@@ -757,12 +771,19 @@ export async function runNode(opts: RunNodeOptions): Promise<string> {
     }
   }
 
+  let entrypoint: string[] | undefined;
+  if (process.platform === 'darwin') {
+    const image = await withDockerTimeout(() => c.getImage(opts.imageTag).inspect(), 30_000, 'read the node image');
+    entrypoint = nodeEntrypoint([image.Config?.Entrypoint ?? []].flat());
+  }
+
   const container = await withDockerTimeout(
     () =>
       c.createContainer({
         name,
         Image: opts.imageTag,
         Cmd: opts.cmd,
+        ...(entrypoint ? { Entrypoint: entrypoint } : {}),
         Tty: false,
         AttachStdout: true,
         AttachStderr: true,

@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "Trousseau système indisponible : impossible de déchiffrer la copie.",
   "Failed to decrypt backup: {decrypt}": "Échec du déchiffrement de la copie : {decrypt}",
   "CLI server is not running. Start it first.": "Le serveur CLI n’est pas actif. Démarrez-le d’abord.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "Ouvrir dans PowerShell n’existe que sous Windows. Sous macOS / Linux, exécutez : node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "aucune clé de nœud dans ce dossier (non modifié)",
   "this node is already in the list": "ce nœud est déjà dans la liste",
   "no open node on chain for this key (removed or never opened; left alone)": "aucun nœud ouvert on-chain pour cette clé (supprimé ou jamais ouvert ; non modifié)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "Les revenus n’ont pas pu être relus. Ces chiffres datent de {when}.",
   "The earnings could not be read again. These figures may be old.": "Les revenus n’ont pas pu être relus. Ces chiffres sont peut-être anciens.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop est toujours en cours d’exécution. Quittez-le depuis son propre menu ou forcez la fermeture.",
-  "Your Mac could not open Docker Desktop.": "Votre Mac n’a pas pu ouvrir Docker Desktop."
+  "Your Mac could not open Docker Desktop.": "Votre Mac n’a pas pu ouvrir Docker Desktop.",
+  "Copied. Paste it into your terminal.": "Copié. Collez-la dans votre terminal.",
+  "Copy the command that connects your terminal to this server": "Copier la commande qui connecte votre terminal à ce serveur",
+  "Copy terminal command": "Copier la commande du terminal",
+  "Active in a terminal — read-only here": "Actif dans un terminal — lecture seule ici",
+  "Locked — a terminal is the active client": "Verrouillé — un terminal est le client actif",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "Le client en ligne de commande nécessite Node.js. Installez-le depuis https://nodejs.org et redémarrez l’application."
 }

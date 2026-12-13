@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "Schlüsselbund des Systems nicht verfügbar – Sicherung kann nicht entschlüsselt werden.",
   "Failed to decrypt backup: {decrypt}": "Sicherung konnte nicht entschlüsselt werden: {decrypt}",
   "CLI server is not running. Start it first.": "Der CLI-Server läuft nicht. Starten Sie ihn zuerst.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "„In PowerShell öffnen“ gibt es nur unter Windows. Unter macOS / Linux führen Sie aus: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "kein Node-Schlüssel in diesem Ordner (unverändert)",
   "this node is already in the list": "dieser Node ist schon in der Liste",
   "no open node on chain for this key (removed or never opened; left alone)": "kein offener Node auf der Chain für diesen Schlüssel (entfernt oder nie geöffnet; unverändert)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "Die Einnahmen konnten nicht erneut gelesen werden. Diese Zahlen sind von {when}.",
   "The earnings could not be read again. These figures may be old.": "Die Einnahmen konnten nicht erneut gelesen werden. Diese Zahlen sind möglicherweise alt.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop läuft noch. Beenden Sie es über sein eigenes Menü oder erzwingen Sie das Beenden.",
-  "Your Mac could not open Docker Desktop.": "Ihr Mac konnte Docker Desktop nicht öffnen."
+  "Your Mac could not open Docker Desktop.": "Ihr Mac konnte Docker Desktop nicht öffnen.",
+  "Copied. Paste it into your terminal.": "Kopiert. Fügen Sie ihn in Ihr Terminal ein.",
+  "Copy the command that connects your terminal to this server": "Befehl kopieren, der Ihr Terminal mit diesem Server verbindet",
+  "Copy terminal command": "Terminalbefehl kopieren",
+  "Active in a terminal — read-only here": "In einem Terminal aktiv – hier nur lesen",
+  "Locked — a terminal is the active client": "Gesperrt – ein Terminal ist der aktive Client",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "Der Befehlszeilen-Client braucht Node.js. Installieren Sie es von https://nodejs.org und starten Sie die App neu."
 }

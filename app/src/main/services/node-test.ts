@@ -175,10 +175,12 @@ echo "STEP download"
 # V2Ray/Xray clients are SOCKS proxies (client proxy_port 1080), not tunnels.
 # The tunnel can still be coming up right after session start (seen on Hysteria2):
 # retry like a real client would, and report how many attempts it took.
+# 4 tries x 50 s stay under the container's 6 min limit, so a tunnel that carries nothing still
+# reaches the logs below (4 x 90 s did not: Mac, 2026-12-13).
 BYTES=0; TRY=0
 while [ $TRY -lt 4 ]; do
   TRY=$((TRY+1))
-  if [ -n "$PROXY" ]; then BYTES=$(curl -s $IPV -m 90 -x "$PROXY" -o /dev/null -w '%{size_download}' "$URL" || echo 0); else BYTES=$(curl -s $IPV -m 90 -o /dev/null -w '%{size_download}' "$URL" || echo 0); fi
+  if [ -n "$PROXY" ]; then BYTES=$(curl -s $IPV -m 50 -x "$PROXY" -o /dev/null -w '%{size_download}' "$URL" || echo 0); else BYTES=$(curl -s $IPV -m 50 -o /dev/null -w '%{size_download}' "$URL" || echo 0); fi
   BYTES=$(printf '%s' "$BYTES" | head -c 12 | tr -cd '0-9'); [ -n "$BYTES" ] || BYTES=0
   [ "$BYTES" -ge 990000 ] && break
   sleep 3

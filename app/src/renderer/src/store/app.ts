@@ -642,7 +642,8 @@ export const useApp = create<AppState>((set, get) => ({
             let poll = false;
             const src = ev.source ?? 'app';
             if (ev.kind === 'input') {
-              poll = isPollInput(ev.text);
+              // Typed in this window: always shown. Only outside clients poll.
+              poll = src !== 'app' && isPollInput(ev.text);
               cliPendingPollBySource.set(src, poll);
             } else if (ev.kind === 'ok' || ev.kind === 'err') {
               poll = cliPendingPollBySource.get(src) === true;

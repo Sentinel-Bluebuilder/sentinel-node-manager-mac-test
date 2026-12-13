@@ -270,7 +270,8 @@ const api = {
       invoke(IPC.CLI_COMMANDS),
     /** Execute a command line directly (used while the CLI server is off). */
     exec: (line: string): Promise<CliRunResult> => invoke(IPC.CLI_EXEC, line),
-    openPowerShell: (): Promise<{ ok: boolean; error?: string }> =>
+    /** Windows: opens PowerShell. Elsewhere: `command` is the line for the person's own terminal. */
+    openPowerShell: (): Promise<{ ok: boolean; command?: string; error?: string }> =>
       invoke(IPC.CLI_OPEN_POWERSHELL),
     onStateChanged: (cb: (s: CliServerState) => void) =>
       subscribe<CliServerState>(IPC.CLI_STATE_CHANGED, cb),

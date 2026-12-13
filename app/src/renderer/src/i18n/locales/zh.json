@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "操作系统钥匙串不可用，无法解密备份。",
   "Failed to decrypt backup: {decrypt}": "解密备份失败：{decrypt}",
   "CLI server is not running. Start it first.": "CLI 服务器未运行。请先启动它。",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "“在 PowerShell 中打开”仅适用于 Windows。在 macOS / Linux 上请运行：node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "此文件夹中没有节点密钥（未改动）",
   "this node is already in the list": "此节点已在列表中",
   "no open node on chain for this key (removed or never opened; left alone)": "此密钥在链上没有开放的节点（已移除或从未开放；未改动）",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "无法再次读取收益。这些数字来自 {when}。",
   "The earnings could not be read again. These figures may be old.": "无法再次读取收益。这些数字可能已过时。",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop 仍在运行。请从它自己的菜单退出，或使用强制退出。",
-  "Your Mac could not open Docker Desktop.": "您的 Mac 无法打开 Docker Desktop。"
+  "Your Mac could not open Docker Desktop.": "您的 Mac 无法打开 Docker Desktop。",
+  "Copied. Paste it into your terminal.": "已复制。请粘贴到您的终端。",
+  "Copy the command that connects your terminal to this server": "复制将您的终端连接到此服务器的命令",
+  "Copy terminal command": "复制终端命令",
+  "Active in a terminal — read-only here": "正在终端中使用 — 此处只读",
+  "Locked — a terminal is the active client": "已锁定 — 终端是当前活动客户端",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "命令行客户端需要 Node.js。请从 https://nodejs.org 安装，然后重启应用。"
 }

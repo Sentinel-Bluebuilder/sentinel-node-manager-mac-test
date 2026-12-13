@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "OSのキーチェーンを使えないため、バックアップを復号できません。",
   "Failed to decrypt backup: {decrypt}": "バックアップを復号できませんでした: {decrypt}",
   "CLI server is not running. Start it first.": "CLIサーバーが動いていません。先に起動してください。",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "「PowerShellで開く」はWindows専用です。macOS / Linuxでは次を実行してください: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "このフォルダーにノードの鍵はありません (変更していません)",
   "this node is already in the list": "このノードはすでに一覧にあります",
   "no open node on chain for this key (removed or never opened; left alone)": "この鍵の開いているノードはチェーン上にありません (削除済みか未開設、変更していません)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "収益を再読み込みできませんでした。この数値は {when} のものです。",
   "The earnings could not be read again. These figures may be old.": "収益を再読み込みできませんでした。この数値は古い可能性があります。",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "Docker Desktop はまだ実行中です。Docker のメニューから終了するか、強制終了を使用してください。",
-  "Your Mac could not open Docker Desktop.": "Mac が Docker Desktop を開けませんでした。"
+  "Your Mac could not open Docker Desktop.": "Mac が Docker Desktop を開けませんでした。",
+  "Copied. Paste it into your terminal.": "コピーしました。ターミナルに貼り付けてください。",
+  "Copy the command that connects your terminal to this server": "ターミナルをこのサーバーに接続するコマンドをコピー",
+  "Copy terminal command": "ターミナル用コマンドをコピー",
+  "Active in a terminal — read-only here": "ターミナルで使用中 — ここでは読み取り専用",
+  "Locked — a terminal is the active client": "ロック中 — ターミナルがアクティブなクライアントです",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "コマンドラインクライアントには Node.js が必要です。https://nodejs.org からインストールし、アプリを再起動してください。"
 }

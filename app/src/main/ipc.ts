@@ -120,7 +120,7 @@ import {
   startCliServer,
   stopCliServer,
 } from './services/cli-server';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { MAIN_COMMANDS, runCommand } from './services/cli-registry';
 import { MULTI_PROTOCOL_READY } from './services/chain';
 import { PREBUILT_IMAGE_TAG } from './services/prebuilt-image';
@@ -548,16 +548,17 @@ export function registerIpcHandlers(): void {
     if (state.status === 'off') {
       return { ok: false, error: 'CLI server is not running. Start it first.' };
     }
+    // An installed app carries the client next to app.asar (plain Node cannot read inside it).
+    const script = path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'bin', 'sentinel-node-manager.js');
     if (process.platform !== 'win32') {
-      return {
-        ok: false,
-        error:
-          'Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js',
-      };
+      // There is no one terminal to open here: hand the command over for the person's own.
+      return { ok: true, command: `node '${script.replace(/'/g, `'\\''`)}'` };
     }
     try {
-      const binDir = path.join(app.getAppPath(), 'bin');
-      const script = path.join(binDir, 'sentinel-node-manager.js');
+      const hasNode = await new Promise<boolean>((resolve) => {
+        execFile('where.exe', ['node'], { windowsHide: true, timeout: 10_000 }, (err) => resolve(!err));
+      });
+      if (!hasNode) return { ok: false, error: 'The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.' };
       // `cmd /c start` is the canonical way to spawn a new visible console
       // window from a GUI process on Windows. `spawn(powershell, …, { detached })`
       // alone doesn't get a console — the window never appears. The empty

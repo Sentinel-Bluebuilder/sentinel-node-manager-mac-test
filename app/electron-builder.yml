@@ -18,6 +18,11 @@ files:
   - '!node_modules/ssh2/lib/protocol/crypto/build/**'
 
 extraResources:
+  # The command-line client: one file, run with Node.js from outside app.asar (docs/CLI.md).
+  - from: bin
+    to: bin
+    filter:
+      - 'sentinel-node-manager.js'
   # Licence notices for the npm packages the app ships (tools/gen-notices.mjs).
   - from: .
     to: .

@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "سلسلة مفاتيح النظام غير متاحة، لا يمكن فك تشفير النسخة الاحتياطية.",
   "Failed to decrypt backup: {decrypt}": "فشل فك تشفير النسخة الاحتياطية: {decrypt}",
   "CLI server is not running. Start it first.": "خادم CLI لا يعمل. شغّله أولًا.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "خيار «فتح في PowerShell» متاح على Windows فقط. على macOS / Linux شغّل: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "لا يوجد مفتاح عقدة في هذا المجلد (تُرك كما هو)",
   "this node is already in the list": "هذه العقدة موجودة في القائمة بالفعل",
   "no open node on chain for this key (removed or never opened; left alone)": "لا توجد عقدة مفتوحة على السلسلة لهذا المفتاح (أُزيلت أو لم تُفتح قط؛ تُركت كما هي)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "تعذّرت قراءة الأرباح مجددًا. هذه الأرقام من {when}.",
   "The earnings could not be read again. These figures may be old.": "تعذّرت قراءة الأرباح مجددًا. قد تكون هذه الأرقام قديمة.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "لا يزال Docker Desktop قيد التشغيل. أنهِه من قائمته أو استخدم الإنهاء الإجباري.",
-  "Your Mac could not open Docker Desktop.": "تعذّر على جهاز Mac فتح Docker Desktop."
+  "Your Mac could not open Docker Desktop.": "تعذّر على جهاز Mac فتح Docker Desktop.",
+  "Copied. Paste it into your terminal.": "تم النسخ. الصقه في الطرفية.",
+  "Copy the command that connects your terminal to this server": "انسخ الأمر الذي يوصل الطرفية بهذا الخادم",
+  "Copy terminal command": "نسخ أمر الطرفية",
+  "Active in a terminal — read-only here": "نشط في طرفية — للقراءة فقط هنا",
+  "Locked — a terminal is the active client": "مقفل — العميل النشط هو طرفية",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "يحتاج عميل سطر الأوامر إلى Node.js. ثبّته من https://nodejs.org ثم أعد تشغيل التطبيق."
 }

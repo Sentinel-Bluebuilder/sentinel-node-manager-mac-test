@@ -56,7 +56,10 @@ const docker = (...args) => new Promise((resolve) => {
 });
 // tcpdump, ethtool and tc, run beside the node on the node's own network. The node image has none of them.
 const TOOLS = 'snm-mac-tools';
+let toolsReady = false;
 async function makeTools() {
+  if (toolsReady) return;
+  toolsReady = true;
   const r = await new Promise((resolve) => {
     execFile('docker', ['run', '--name', TOOLS, 'alpine:3.20', 'apk', 'add', '--no-cache', 'tcpdump', 'ethtool', 'iproute2'], { timeout: 180_000 }, (err, out, stderr) => resolve(err ? `${err.message} ${stderr}`.slice(0, 300) : ''));
   });
@@ -98,6 +101,7 @@ async function evidence(label, nodeBox, clientBox, service) {
   if (clientBox) {
     add('client container: network', (await docker('exec', clientBox, 'sh', '-c', NET)).text);
     // The captures run while the probes make traffic. Wanted: "cksum ... (correct)" or "(incorrect", and the lengths.
+    await makeTools(); // only to look at a test that already failed
     const tun = TUNNEL[service];
     const dump = (dev, filter) => tools(nodeBox, `timeout -s INT 25 tcpdump -ni ${dev} -vv -c 40 '${filter}' 2>&1`);
     const captures = Promise.all([
@@ -141,6 +145,57 @@ async function clientOf(nodeId) {
 }
 
 // ─── deploy and tests ───
+
+async function boxOf(nodeId) {
+  const id = (await docker('ps', '-q', '--filter', `label=sentinel-sol.node-id=${nodeId}`)).text.trim();
+  assert(/^[0-9a-f]{12}$/.test(id), `node container: ${id.slice(0, 200)}`);
+  return id;
+}
+/** The daemon answers again in a container that was started after `since`. */
+async function ready(nodeId, since) {
+  for (let i = 0; i < 40; i += 1) {
+    const id = (await docker('ps', '-q', '--filter', `label=sentinel-sol.node-id=${nodeId}`)).text.trim();
+    const at = id ? (await docker('inspect', '--format', '{{.State.StartedAt}}', id)).text.trim() : '';
+    if (Date.parse(at) > Date.parse(since) - 2_000 && (await run(`nodes.daemon ${nodeId}`)).ok) {
+      await sleep(15_000); // listing again on chain
+      return `container started ${at}, daemon answers`;
+    }
+    await sleep(3_000);
+  }
+  throw new Error('not ready after 2 minutes');
+}
+const rule = (nodeBox, when) => check(`checksum rule set by the app, ${when}`, async () => {
+  const f = await docker('exec', nodeBox, 'tc', 'filter', 'show', 'dev', 'eth0', 'ingress');
+  const logs = await docker('logs', nodeBox);
+  const entry = await docker('inspect', '--format', '{{json .Config.Entrypoint}}', nodeBox);
+  fs.appendFileSync(path.join(T, 'net-rule.txt'), `\n===== ${stamp()} ${when}\n${entry.text}\n${f.text}\n`);
+  assert(f.ok && /csum \(iph, tcp, udp\)/.test(f.text), `rule missing: ${f.text.slice(0, 300)}`);
+  assert(logs.ok && !logs.text.includes('checksum rule not set'), 'the node log says "checksum rule not set"');
+  return f.text.replace(/\s+/g, ' ').trim();
+});
+/** nodes.test only loads 1 MB. Its script waits 4 s after the session opens: hold that wait, load more, let it go on. */
+const bigDownload = (nodeId, nodeBox, p, bytes) => check(`${bytes / 1e6} MB over ${p}`, async () => {
+  await sleep(7_000);
+  let over = false;
+  const test = run(`nodes.test ${nodeId} --client host --service ${p}`, 420_000).finally(() => {
+    over = true;
+  });
+  while (!over && !(await openSessions(nodeBox)).length) await sleep(300);
+  const box = await clientOf(nodeId);
+  assert(box, 'the client was gone before the download could start');
+  const r = await new Promise((resolve) => {
+    execFile('docker', ['exec', box, 'sh', '-c', `
+      i=0; P=''; while [ -z "$P" ] && [ $i -lt 200 ]; do P=$(pidof sleep || pidof curl); i=$((i+1)); [ -n "$P" ] || usleep 50000; done
+      [ -n "$P" ] || { echo "nothing to hold"; exit 3; }
+      kill -STOP $P; sleep 3
+      curl -4 -s -m 200 -o /dev/null -w "got %{size_download} http %{http_code} in %{time_total}s at %{speed_download} B/s\\n" "https://speed.cloudflare.com/__down?bytes=${bytes}"
+      kill -CONT $P`], { timeout: 240_000 }, (err, out, stderr) => resolve(`${out}${stderr}${err ? ` [${err.message.split('\n')[0].slice(0, 120)}]` : ''}`.trim()));
+  });
+  const t = await test;
+  assert(r.includes(`got ${bytes} `), r.slice(0, 300) || 'no output');
+  assert(t.ok, `the session itself then failed: ${(t.json?.error ?? t.text).slice(0, 200)}`);
+  return r;
+});
 
 /** One paid test over protocol p; label names its evidence files. True when it passed. */
 async function paidTest(nodeId, nodeBox, p, label) {
@@ -202,7 +257,6 @@ async function tests() {
     (await docker('network', 'inspect', 'bridge')).text,
   ].join('\n=====\n'));
 
-  await makeTools();
   const j = await must(`deploy.start --target local --moniker mac-proto --gb 0.002 --hr 0.001 --lease 0.001 --protocols ${PROTOCOLS.join(',')} --port 26000`, 120_000);
   let st;
   for (let i = 0; i < 48; i += 1) {
@@ -223,7 +277,34 @@ async function tests() {
   assert(/^[0-9a-f]{12}$/.test(nodeBox), `node container: ${nodeBox.slice(0, 200)}`);
 
   const passed = {};
+  await rule(nodeBox, 'after the deploy');
   for (const p of PROTOCOLS) passed[p] = await paidTest(n.id, nodeBox, p, p);
+
+  await sleep(7_000);
+  const restarted = await check('nodes.restart', async () => {
+    const t = new Date().toISOString();
+    await must(`nodes.restart ${n.id}`, 240_000);
+    return ready(n.id, t);
+  });
+  if (restarted) {
+    const box = await boxOf(n.id);
+    await rule(box, 'after nodes.restart');
+    for (const p of ['amneziawg', 'openvpn']) await paidTest(n.id, box, p, `after-restart-${p}`);
+  }
+
+  await sleep(7_000);
+  const again = await check('docker restart of the node container', async () => {
+    const t = new Date().toISOString();
+    const r = await docker('restart', await boxOf(n.id));
+    assert(r.ok, r.text.slice(0, 300));
+    return ready(n.id, t);
+  });
+  if (again) {
+    const box = await boxOf(n.id);
+    await rule(box, 'after docker restart');
+    await paidTest(n.id, box, 'amneziawg', 'after-docker-restart-amneziawg');
+    await bigDownload(n.id, box, 'amneziawg', 50_000_000);
+  }
   fs.writeFileSync(path.join(T, 'proto-result.json'), JSON.stringify({ nodeBox, passed }));
 }
 

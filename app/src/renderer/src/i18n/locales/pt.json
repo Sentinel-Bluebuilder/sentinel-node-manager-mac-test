@@ -1761,7 +1761,6 @@
   "OS keychain unavailable — cannot decrypt backup.": "O chaveiro do sistema não está disponível: não é possível descriptografar a cópia.",
   "Failed to decrypt backup: {decrypt}": "Falha ao descriptografar a cópia: {decrypt}",
   "CLI server is not running. Start it first.": "O servidor da CLI não está rodando. Inicie-o primeiro.",
-  "Open in PowerShell is Windows-only. On macOS / Linux, run: node ./bin/sentinel-node-manager.js": "Abrir no PowerShell só funciona no Windows. No macOS / Linux, execute: node ./bin/sentinel-node-manager.js",
   "no node key in this folder (left alone)": "não há chave de nó nesta pasta (não foi alterada)",
   "this node is already in the list": "este nó já está na lista",
   "no open node on chain for this key (removed or never opened; left alone)": "nenhum nó aberto on-chain para esta chave (removido ou nunca aberto; não foi alterado)",
@@ -2099,5 +2098,11 @@
   "The earnings could not be read again. These figures are from {when}.": "Não foi possível ler os ganhos novamente. Estes números são de {when}.",
   "The earnings could not be read again. These figures may be old.": "Não foi possível ler os ganhos novamente. Estes números podem estar desatualizados.",
   "Docker Desktop is still running. Quit it from its own menu, or use force quit.": "O Docker Desktop ainda está em execução. Encerre-o pelo menu dele ou force o encerramento.",
-  "Your Mac could not open Docker Desktop.": "Seu Mac não conseguiu abrir o Docker Desktop."
+  "Your Mac could not open Docker Desktop.": "Seu Mac não conseguiu abrir o Docker Desktop.",
+  "Copied. Paste it into your terminal.": "Copiado. Cole no seu terminal.",
+  "Copy the command that connects your terminal to this server": "Copiar o comando que conecta seu terminal a este servidor",
+  "Copy terminal command": "Copiar comando do terminal",
+  "Active in a terminal — read-only here": "Ativo em um terminal — somente leitura aqui",
+  "Locked — a terminal is the active client": "Bloqueado — um terminal é o cliente ativo",
+  "The command-line client needs Node.js. Install it from https://nodejs.org and restart the app.": "O cliente de linha de comando precisa do Node.js. Instale-o em https://nodejs.org e reinicie o aplicativo."
 }
