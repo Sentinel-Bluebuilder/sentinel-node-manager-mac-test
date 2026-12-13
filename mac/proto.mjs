@@ -1,5 +1,6 @@
 // node proto.mjs tests   deploy with three protocols, one paid test each, full evidence per protocol
 // node proto.mjs repair  if amneziawg got no data: checksum repair (A), then no segmentation offload (B), test again
+// node proto.mjs speed   50 MB with and without a tunnel, with and without the checksum rule
 // node proto.mjs spare   the node commands the long runs never reached; only if minutes are left
 // One app connection; chain actions 7 s apart; docker commands touch this app's containers only.
 import { execFile } from 'node:child_process';
@@ -245,7 +246,7 @@ async function paidTest(nodeId, nodeBox, p, label) {
   return ok;
 }
 
-async function tests() {
+async function deployNode() {
   await must(`wallet.importKey --file "${process.env.TEST_KEYFILE}"`);
   const w = await must('wallet.refreshBalance');
   assert(w.address === process.env.EXPECT_ADDRESS, 'wrong wallet');
@@ -275,7 +276,11 @@ async function tests() {
   });
   const nodeBox = (await docker('ps', '-q', '--filter', `label=sentinel-sol.node-id=${n.id}`)).text.trim();
   assert(/^[0-9a-f]{12}$/.test(nodeBox), `node container: ${nodeBox.slice(0, 200)}`);
+  return { n, nodeBox };
+}
 
+async function tests() {
+  const { n, nodeBox } = await deployNode();
   const passed = {};
   await rule(nodeBox, 'after the deploy');
   for (const p of PROTOCOLS) passed[p] = await paidTest(n.id, nodeBox, p, p);
@@ -337,6 +342,37 @@ async function repair() {
   if (!works) failed += 1;
 }
 
+// ─── speed: is a slow tunnel ours, or Docker's network on this Mac? ───
+
+async function speed() {
+  const { n, nodeBox } = await deployNode();
+  await rule(nodeBox, 'before the speed test');
+  const bytes = 50_000_000;
+  const CURL = ['-4', '-s', '-m', '150', '-o', '/dev/null', '-w', 'got %{size_download} http %{http_code} in %{time_total}s at %{speed_download} B/s', `https://speed.cloudflare.com/__down?bytes=${bytes}`];
+  const direct = (name, file, args) => check(name, async () => {
+    const out = await new Promise((resolve) => {
+      execFile(file, [...args, ...CURL], { timeout: 170_000 }, (err, o, e) => resolve(`${o}${e}${err ? ` [${err.message.split('\n')[0].slice(0, 120)}]` : ''}`.trim()));
+    });
+    assert(out.includes(`got ${bytes} `), out.slice(0, 300) || 'no output');
+    return out;
+  });
+  const image = (await docker('inspect', '--format', '{{.Config.Image}}', nodeBox)).text.trim();
+  for (const t of [1, 2]) {
+    await direct(`(a) the Mac itself, try ${t}`, '/usr/bin/curl', []);
+    await direct(`(b) node container, no tunnel, try ${t}`, 'docker', ['exec', nodeBox, 'curl']);
+    await direct(`(c) second container, no tunnel, try ${t}`, 'docker', ['run', '--rm', '--entrypoint', 'curl', image]);
+    await bigDownload(n.id, nodeBox, 'wireguard', bytes);
+    await bigDownload(n.id, nodeBox, 'amneziawg', bytes);
+  }
+  const off = await docker('exec', nodeBox, 'tc', 'qdisc', 'del', 'dev', 'eth0', 'clsact');
+  const left = await docker('exec', nodeBox, 'tc', 'filter', 'show', 'dev', 'eth0', 'ingress');
+  await check('checksum rule removed for the comparison', () => {
+    assert(off.ok && !left.text.includes('csum'), `${off.text} ${left.text}`.slice(0, 300));
+    return 'gone';
+  });
+  for (const t of [1, 2]) await direct(`(f) node container, no tunnel, no rule, try ${t}`, 'docker', ['exec', nodeBox, 'curl']);
+}
+
 // ─── spare ───
 
 async function spare() {
@@ -373,7 +409,8 @@ try {
   if (process.argv[2] === 'tests') await tests();
   else if (process.argv[2] === 'repair') await repair();
   else if (process.argv[2] === 'spare') await spare();
-  else throw new Error('use: tests | repair | spare');
+  else if (process.argv[2] === 'speed') await speed();
+  else throw new Error('use: tests | repair | spare | speed');
 } catch (err) {
   failed += 1;
   log(`FAIL  ${process.argv[2]}: ${err.message}`);

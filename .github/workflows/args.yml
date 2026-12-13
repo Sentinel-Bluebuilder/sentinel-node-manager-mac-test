@@ -1,0 +1,70 @@
+# Sentinel Node Manager (Solana devnet) on an Intel Mac with Docker Desktop. Started by hand only.
+name: args
+on:
+  workflow_dispatch:
+permissions:
+  contents: write   # encrypted logs and key backups go to this run's release
+defaults:
+  run:
+    shell: bash
+jobs:
+  protocols:
+    name: Command options and bad input
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      EXPECT_ADDRESS: F1JP1t761qTbbmPbNzni3NkN4G9HxxTDAmXeBXPQTMXg
+      HELIUS_RPC_URL: ${{ secrets.HELIUS_RPC_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        timeout-minutes: 3
+        run: |
+          cp -R app "$RUNNER_TEMP/src"
+          { echo "JOB_T0=$(date +%s)"; echo "SRC=$RUNNER_TEMP/src"; echo "TEST_KEYFILE=$RUNNER_TEMP/test-key.json"; } >> "$GITHUB_ENV"
+          KEY="${HELIUS_RPC_URL##*key=}"; echo "::add-mask::${KEY%%&*}"
+          gh release view "run-$GITHUB_RUN_ID" > /dev/null 2>&1 || gh release create "run-$GITHUB_RUN_ID" --prerelease --title "run $GITHUB_RUN_ID" --notes "Evidence and encrypted keys"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build and Docker Desktop, side by side
+        timeout-minutes: 20
+        run: |
+          nohup curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg > "$RUNNER_TEMP/dmg.log" 2>&1 & echo $! > "$RUNNER_TEMP/dmg.pid"
+          (cd "$SRC" && npm ci --no-audit --no-fund && npm run package:dir) > "$RUNNER_TEMP/build.log" 2>&1 & BUILD=$!
+          while kill -0 "$(cat "$RUNNER_TEMP/dmg.pid")" 2>/dev/null; do sleep 2; done
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          open -a Docker
+          command -v docker || { echo "docker is not on PATH after the install; added for the scripts"; echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"; }
+          until docker info > /dev/null 2>&1; do sleep 3; done
+          docker version --format '{{.Server.Platform.Name}} {{.Server.Version}}'
+          wait "$BUILD" || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          echo "ready at second $(( $(date +%s) - JOB_T0 ))"
+      - name: Keys and app start
+        timeout-minutes: 3
+        run: |
+          bash mac/app.sh start > "$RUNNER_TEMP/app-start.log" 2>&1 || { bash mac/save.sh app-start; exit 1; }
+
+      - name: args (no nodes, unfunded wallet)
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          STOP_AT: '30'
+        run: |
+          bash mac/phase.sh cli-args 999 node "$SRC/tests/e2e/cli-args.mjs"
+
+      - name: Result
+        if: always()
+        timeout-minutes: 3
+        run: |
+          rm -f "$TEST_KEYFILE"
+          cat "$RUNNER_TEMP/phases.txt"
+          bash mac/save.sh final
+          awk -F'\t' '$2 != 0 { bad = 1 } END { exit bad }' "$RUNNER_TEMP/phases.txt"
+
