@@ -5,7 +5,7 @@ on:
 permissions:
   contents: write   # encrypted logs and key backups go to this run's release
 concurrency:
-  group: devnet-wallet   # one wallet: never two chain jobs at once
+  group: devnet-wallet-2   # its own wallet, so it can run beside mac-test
 defaults:
   run:
     shell: bash
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 120
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      EXPECT_ADDRESS: F1JP1t761qTbbmPbNzni3NkN4G9HxxTDAmXeBXPQTMXg
+      EXPECT_ADDRESS: DVF52qAEGGpBwTfwDbuxDx4zXxscWgnaMMaZfnR8oekT
       HELIUS_RPC_URL: ${{ secrets.HELIUS_RPC_URL }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -51,7 +51,7 @@ jobs:
       - name: Keys and app start
         timeout-minutes: 3
         env:
-          TEST_KEY: ${{ secrets.TEST_KEY }}
+          TEST_KEY: ${{ secrets.TEST_KEY_2 }}
         run: |
           (umask 077; printf '%s' "$TEST_KEY" > "$TEST_KEYFILE")
           nohup bash mac/keysaver.sh > "$RUNNER_TEMP/keysaver.log" 2>&1 &
