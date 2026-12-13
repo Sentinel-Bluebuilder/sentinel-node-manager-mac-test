@@ -1,0 +1,461 @@
+/* ─── Earnings page (`er-` prefix) ───
+   Sentinel Design Standard: capitals only on labels, figures in Outfit Light, nothing under 11 px,
+   tokens only, spacing from the 4-8-12-16-20-24-32 scale. Logical properties throughout, so the
+   page mirrors in right-to-left languages. */
+
+.er-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ─── Money path: four figures in one hairline-split strip ─── */
+.er-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  backdrop-filter: blur(12px);
+}
+.er-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 12px;
+  text-align: center;
+}
+/* The hairline sits in the middle of the 16 px gutter. */
+.er-kpi + .er-kpi::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -8px;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--border);
+}
+.er-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+/* A token name keeps its own case. */
+.er-unit {
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.er-figure {
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.er-caption {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-caption.er-good { color: var(--green); }
+.er-caption.er-bad { color: var(--red); }
+
+/* ─── Cards ─── */
+.er-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.er-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.er-card-h {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 48px;
+}
+.er-card-h h2 { margin: 0; }
+.er-card-b {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 16px;
+  padding: 16px;
+}
+.er-count {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-none {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.er-none-pad {
+  padding: 32px 16px;
+  text-align: center;
+}
+.er-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent-dim);
+  color: var(--accent-bright);
+}
+.er-skeleton {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .er-skeleton { animation: er-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes er-pulse {
+  50% { opacity: 0.55; }
+}
+
+/* ─── Chart ─── */
+.er-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.er-chart-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.er-chart-summary > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.er-chart-summary dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.er-chart-summary dt i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.er-chart-summary dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text);
+}
+.er-chart-summary dd small {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-chart-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.er-hatch {
+  width: 10px;
+  height: 10px;
+  margin-inline-start: 8px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg, var(--accent) 0 2px, color-mix(in srgb, var(--accent) 30%, transparent) 2px 4px);
+}
+.er-chart-empty {
+  display: grid;
+  place-content: center;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ─── Where it comes from ─── */
+.er-shares {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.er-shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.er-share-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+}
+.er-share-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.er-share-amount {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.er-share-amount small {
+  margin-inline-start: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-share-track {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.er-shares .er-share-track { grid-column: 1 / -1; }
+.er-share-track i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.er-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  margin-block-start: auto;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border);
+  font-size: 12px;
+}
+.er-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.er-facts dt { color: var(--text-dim); }
+.er-facts dd {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* ─── Busiest hours: 24 cells, midnight first ─── */
+.er-hours {
+  display: grid;
+  gap: 4px;
+  margin-block-start: auto;
+  padding: 14px 16px 16px;
+  border-block-start: 1px solid var(--border);
+}
+.er-hours-title {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-hours-cells {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+}
+.er-hours-cells i {
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.er-hours-axis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.er-hours-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+.er-chart-note { margin-inline-start: auto; }
+/* The plot keeps its left-to-right time axis in every language; only the texts around it follow the page. */
+.er-chart .recharts-wrapper { direction: ltr; }
+
+/* ─── One line above the table: what needs a look ─── */
+.er-attention {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.er-link {
+  min-height: 24px;
+  color: var(--accent-bright);
+  font-size: 12px;
+}
+.er-link:hover { text-decoration: underline; }
+.er-trend { display: block; }
+
+/* ─── Tables ─── */
+.er-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.er-search {
+  flex: 0 1 260px;
+  width: 260px;
+}
+.er-search .field-input { height: 30px; }
+.er-table { table-layout: fixed; }
+/* Fixed columns, so a long node name is cut with an ellipsis and never pushes the table past the card.
+   The Node column takes the room that is left. */
+.er-w-status { width: 168px; }
+.er-w-earned { width: 116px; }
+.er-w-data { width: 96px; }
+.er-w-trend { width: 96px; }
+.er-w-rate { width: 84px; }
+.er-w-now { width: 118px; }
+.er-w-act { width: 108px; }
+.er-w-date { width: 150px; }
+.er-w-kind { width: 150px; }
+.er-w-amount { width: 150px; }
+.er-w-tx { width: 150px; }
+.er-table thead th { white-space: normal; }
+.er-table tbody td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.er-table thead th.er-l,
+.er-table tbody td.er-l { text-align: start; }
+.er-table thead th.er-r,
+.er-table tbody td.er-r {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.er-table tbody tr.er-open { cursor: pointer; }
+.er-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  white-space: normal;
+  line-height: 14px;
+}
+.er-sort:hover,
+th[aria-sort='ascending'] .er-sort,
+th[aria-sort='descending'] .er-sort { color: var(--text); }
+.er-name { color: var(--text); }
+.er-table td .er-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.er-where > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.er-amount .tbl-line { color: var(--text); }
+.er-amount .er-share-track { margin-block-start: 4px; }
+.er-amount .er-share-track i { margin-inline-start: auto; }
+.er-credit { color: var(--green); }
+.er-table tbody td.er-strong { color: var(--text); }
+.er-payouts small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.er-tx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  color: var(--accent-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.er-tx:hover { text-decoration: underline; }
+.er-tx-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.er-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm, 6px);
+  color: var(--text-dim);
+}
+.er-copy:hover { color: var(--text); background: var(--bg-card-hover); }
+.er-name-open {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+.er-name-open:hover { text-decoration: underline; }
+.er-stale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 10px);
+  background: var(--bg-card);
+  font-size: 12px;
+  color: var(--yellow);
+}
+.er-stale span { color: var(--text-muted, var(--text-dim)); flex: 1; }
+
+/* ─── Narrow windows (the app's smallest is 1060 wide) ─── */
+@media (max-width: 1439px) {
+  .er-c-rate { display: none; }
+}
+@media (max-width: 1279px) {
+  .er-c-trend { display: none; }
+}
+@media (max-width: 1220px) {
+  .er-grid { grid-template-columns: minmax(0, 1fr); }
+  .er-c-data { display: none; }
+  .er-figure { font-size: 24px; }
+}
