@@ -71,7 +71,7 @@ jobs:
         env:
           STOP_AT: '85'
         run: |
-          bash mac/phase.sh speed 999 env PROTOCOLS=wireguard,amneziawg node mac/proto.mjs speed
+          bash mac/phase.sh speed 999 env PROTOCOLS=wireguard,amneziawg,openvpn node mac/proto.mjs offload
 
       - name: remove
         continue-on-error: true

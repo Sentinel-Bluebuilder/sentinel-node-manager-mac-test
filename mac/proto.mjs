@@ -51,7 +51,7 @@ const assert = (c, m) => {
 };
 /** Never throws: the rest of the evidence is kept even when a tool is missing in the image. */
 const docker = (...args) => new Promise((resolve) => {
-  execFile('docker', args, { timeout: 40_000, maxBuffer: 64 * 1024 * 1024 }, (err, out, stderr) => {
+  execFile('docker', args, { timeout: 130_000, maxBuffer: 64 * 1024 * 1024 }, (err, out, stderr) => {
     resolve({ ok: !err, text: `${out}${stderr}${err ? `\n[docker: ${err.message.split('\n')[0].slice(0, 200)}]` : ''}` });
   });
 });
@@ -373,6 +373,37 @@ async function speed() {
   for (const t of [1, 2]) await direct(`(f) node container, no tunnel, no rule, try ${t}`, 'docker', ['exec', nodeBox, 'curl']);
 }
 
+// ─── offload: do large packets still reach the tunnel with a wrong checksum? ───
+
+async function offload() {
+  const { n, nodeBox } = await deployNode();
+  await rule(nodeBox, 'before the offload test');
+  await makeTools();
+  const bytes = 50_000_000;
+  /** 50 MB with a capture of the tunnel (headers only) and the counters around it. */
+  const measured = async (p, label) => {
+    const dev = TUNNEL[p];
+    const stats = `ip -s link show ${dev}; tc -s filter show dev eth0 ingress; grep -E '^(Ip|Tcp|Udp):' /proc/net/snmp; for d in eth0 ${dev}; do echo "## $d"; ethtool -k $d | grep -E 'checksumming|segmentation|receive-offload'; done`;
+    const before = await tools(nodeBox, stats);
+    const cap = tools(nodeBox, `timeout -s INT 110 tcpdump -ni ${dev} -B 16384 -vv -c 4000 'tcp src port 443' 2>&1 | grep -oE '(correct|incorrect)|length [0-9]+$' | paste - - | awk '{w=$1; l=$3; k=(l==0?"0":l<=1448?"1-1448":"over 1448"); c[w" length "k]++} END{for(x in c) print c[x], x}'`);
+    const ok = await bigDownload(n.id, nodeBox, p, bytes);
+    const packets = (await cap).text.trim();
+    const after = await tools(nodeBox, stats);
+    fs.appendFileSync(path.join(T, 'net-offload.txt'), `\n===== ${stamp()} ${label} ${p}\n--- packets towards the client\n${packets}\n--- before\n${before.text}\n--- after\n${after.text}\n`);
+    log(`${label} ${p}: packets towards the client: ${packets.replace(/\n/g, '; ')}`);
+    return ok;
+  };
+  await bigDownload(n.id, nodeBox, 'wireguard', bytes);
+  for (const p of ['amneziawg', 'openvpn']) await measured(p, 'app rule only,');
+  await check('segmentation offload switched off (repair B)', async () => {
+    const r = await tools(nodeBox, `rc=0; for d in eth0 ${TUNNEL.amneziawg} ${TUNNEL.openvpn}; do ethtool -K $d tso off gso off gro off || rc=1; done; exit $rc`);
+    assert(r.ok, r.text.slice(0, 300));
+    return 'eth0 and both tunnels';
+  });
+  for (const p of ['amneziawg', 'openvpn']) await measured(p, 'with repair B,');
+  await bigDownload(n.id, nodeBox, 'wireguard', bytes);
+}
+
 // ─── spare ───
 
 async function spare() {
@@ -410,7 +441,8 @@ try {
   else if (process.argv[2] === 'repair') await repair();
   else if (process.argv[2] === 'spare') await spare();
   else if (process.argv[2] === 'speed') await speed();
-  else throw new Error('use: tests | repair | spare | speed');
+  else if (process.argv[2] === 'offload') await offload();
+  else throw new Error('use: tests | repair | spare | speed | offload');
 } catch (err) {
   failed += 1;
   log(`FAIL  ${process.argv[2]}: ${err.message}`);
