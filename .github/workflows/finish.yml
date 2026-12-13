@@ -1,0 +1,118 @@
+# Sentinel Node Manager (Solana devnet) on an Intel Mac with Docker Desktop. Started by hand only.
+name: finish
+on:
+  workflow_dispatch:
+permissions:
+  contents: write   # encrypted logs and key backups go to this run's release
+concurrency:
+  group: finish
+defaults:
+  run:
+    shell: bash
+jobs:
+  commands:
+    name: Close the test channels, return the funds
+    runs-on: macos-15-intel
+    timeout-minutes: 300
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ADDRESS_1: F1JP1t761qTbbmPbNzni3NkN4G9HxxTDAmXeBXPQTMXg
+      ADDRESS_2: DVF52qAEGGpBwTfwDbuxDx4zXxscWgnaMMaZfnR8oekT
+      HELIUS_RPC_URL: ${{ secrets.HELIUS_RPC_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      WATCH_ADDRESS: ${{ secrets.WATCH_ADDRESS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        timeout-minutes: 3
+        run: |
+          cp -R app "$RUNNER_TEMP/src"
+          { echo "JOB_T0=$(date +%s)"; echo "SRC=$RUNNER_TEMP/src"; echo "TEST_KEYFILE=$RUNNER_TEMP/test-key.json"; echo "SSH_KEYFILE=$RUNNER_TEMP/ssh-test-key"; } >> "$GITHUB_ENV"
+          KEY="${HELIUS_RPC_URL##*key=}"; echo "::add-mask::${KEY%%&*}"
+          gh release view "run-$GITHUB_RUN_ID" > /dev/null 2>&1 || gh release create "run-$GITHUB_RUN_ID" --prerelease --title "run $GITHUB_RUN_ID" --notes "Evidence and encrypted keys"
+          nohup bash mac/heartbeat.sh > /dev/null 2>&1 &
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build and Docker Desktop, side by side
+        timeout-minutes: 20
+        run: |
+          nohup curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg > "$RUNNER_TEMP/dmg.log" 2>&1 & echo $! > "$RUNNER_TEMP/dmg.pid"
+          (cd "$SRC" && npm ci --no-audit --no-fund && npm run package:dir) > "$RUNNER_TEMP/build.log" 2>&1 & BUILD=$!
+          while kill -0 "$(cat "$RUNNER_TEMP/dmg.pid")" 2>/dev/null; do sleep 2; done
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          open -a Docker
+          command -v docker || { echo "docker is not on PATH after the install; added for the scripts"; echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"; }
+          T=$(date +%s); AGAIN=0
+          until perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1; do
+            W=$(( $(date +%s) - T ))
+            if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f /Applications/Docker.app || true; sleep 8; open -a Docker; fi
+            [ $W -gt 600 ] && { echo "Docker not ready after ${W} s"; exit 1; }
+            sleep 3
+          done
+          docker version --format '{{.Server.Platform.Name}} {{.Server.Version}}'
+          wait "$BUILD" || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          echo "ready at second $(( $(date +%s) - JOB_T0 ))"
+      - name: Keys and app start
+        timeout-minutes: 3
+        env:
+          TEST_KEY: ${{ secrets.TEST_KEY }}
+          TEST_KEY_2: ${{ secrets.TEST_KEY_2 }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          (umask 077; printf '%s' "$TEST_KEY" > "$TEST_KEYFILE"; printf '%s' "$TEST_KEY_2" > "$TEST_KEYFILE.2"; printf '%s\n' "$SSH_KEY" > "$SSH_KEYFILE")
+          nohup bash mac/keysaver.sh > "$RUNNER_TEMP/keysaver.log" 2>&1 &
+          bash mac/app.sh start > "$RUNNER_TEMP/app-start.log" 2>&1 || { bash mac/save.sh app-start; exit 1; }
+
+      - name: Node image
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          STOP_AT: '42'
+        run: |
+          bash mac/phase.sh image 999 node "$SRC/bin/sentinel-node-manager.js" -e program.status
+
+      - name: Start closing every test channel
+        timeout-minutes: 60
+        run: |
+          export KEYFILE_1="$TEST_KEYFILE" KEYFILE_2="$TEST_KEYFILE.2"
+          bash mac/phase.sh close 999 node mac/finish.mjs close
+
+      - name: The server login comes back at about 19:28 UTC
+        timeout-minutes: 60
+        run: |
+          END=$(date -j -u -f '%Y-%m-%d %H:%M:%S' '2026-12-13 19:31:00' +%s)
+          while [ "$(date +%s)" -lt "$END" ]; do sleep 20; done
+
+      - name: leftovers on the test server
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          export KEYFILE_1="$TEST_KEYFILE" KEYFILE_2="$TEST_KEYFILE.2"
+          bash mac/phase.sh leftovers 999 node mac/finish.mjs leftovers
+
+      - name: Wait until the last channel has matured
+        timeout-minutes: 150
+        run: |
+          END=$(( $(cat "$RUNNER_TEMP/matures.txt") + 60 )); echo "until $(date -u -r "$END")"
+          while [ "$(date +%s)" -lt "$END" ]; do sleep 20; done
+
+      - name: Close them and return the funds
+        timeout-minutes: 60
+        run: |
+          export KEYFILE_1="$TEST_KEYFILE" KEYFILE_2="$TEST_KEYFILE.2"
+          bash mac/phase.sh return 999 node mac/finish.mjs return
+
+      - name: Result
+        if: always()
+        timeout-minutes: 3
+        run: |
+          rm -f "$TEST_KEYFILE" "$TEST_KEYFILE.2" "$SSH_KEYFILE"
+          cat "$RUNNER_TEMP/phases.txt"
+          bash mac/save.sh final
