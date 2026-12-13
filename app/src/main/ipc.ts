@@ -570,7 +570,7 @@ export function registerIpcHandlers(): void {
         [
           '/c',
           'start',
-          '""',
+          'Sentinel Node Manager CLI',
           'powershell.exe',
           '-NoProfile',
           '-NoLogo',

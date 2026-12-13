@@ -1,5 +1,6 @@
 import type { NodeDeployTarget, NodeStatus, RemovalStage, SSHCredentials } from '../../shared/types';
 import type { ParsedArgs } from './cli-args';
+import { isWalletAddress } from './keys';
 
 /**
  * Payload validation shared by the IPC handlers and the CLI registry, so both
@@ -734,6 +735,9 @@ export function isSolanaAddress(text: string): boolean {
  */
 export function withdrawRefusal(destination: string, amountDVPN: number | undefined): string | undefined {
   if (!isSolanaAddress(destination)) return 'The destination is not a valid Solana address.';
+  // The address of a program or a token account: valid text, but the send after the first
+  // transaction cannot pay it (Windows, 2026-12-13: revenue moved to the node key, then an empty error).
+  if (!isWalletAddress(destination)) return 'The destination is not a wallet. Use the address of a wallet, not of a program or a token account.';
   if (amountDVPN !== undefined && !(amountDVPN > 0)) return 'The amount must be more than zero.';
   return undefined;
 }

@@ -173,7 +173,7 @@ await accept('nothing to remove', `nodes.unwatch ${ADDR}`, (b) => b.removed === 
 await accept('nothing to remove', 'logins.forget --ssh-host 192.0.2.1', (b) => b.removed === false);
 const restore = JSON.parse(before);
 for (const [k, values] of Object.entries({
-  priorityFeeMicroLamports: [0, 10000000], nodeImageSource: ['source', 'prebuilt'], dockerSocket: ['/var/run/docker.sock', ''],
+  priorityFeeMicroLamports: [0, 10000000], nodeImageSource: ['source', 'prebuilt'], dockerSocket: [process.platform === 'win32' ? '//./pipe/docker_engine' : '/var/run/docker.sock', ''],
   walletRefreshIntervalSec: [10, 600, 60], nodeRefreshIntervalSec: [15, 600, 60], stopNodesOnQuit: [true, false], stopCliServerOnQuit: [false, true],
   minimizeToTrayOnClose: [false, true], seenOnboarding: [true], trayHintShown: [true],
 })) {

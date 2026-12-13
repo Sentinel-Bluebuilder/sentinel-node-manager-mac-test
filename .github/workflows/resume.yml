@@ -77,6 +77,14 @@ jobs:
         run: |
           bash mac/phase.sh deploy 999 env PROTOCOLS=wireguard node mac/proto.mjs deploy
 
+      - name: withdraw refusals, closing channels
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          STOP_AT: '65'
+        run: |
+          bash mac/phase.sh extras 999 node mac/extras.mjs
+
       - name: docker
         continue-on-error: true
         timeout-minutes: 18

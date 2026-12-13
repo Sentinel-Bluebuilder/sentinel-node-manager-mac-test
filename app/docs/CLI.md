@@ -845,7 +845,7 @@ Usage: `nodes.withdraw --nodeId <id> [--amount 1.5] [--to <address>]`
 |---|---|---|
 | `--nodeId` | yes | Node id |
 | `--amount` | no | tDVPN. Default: everything. More than there is sends everything |
-| `--to` | no | Solana address. Default: the app's wallet |
+| `--to` | no | Address of a Solana wallet. Default: the app's wallet. The address of a program or a token account is refused, and nothing is sent |
 
 Returns `{ ok, txHash?, error? }`. With nothing to pay out: `ok: false`, "Nothing to withdraw yet".
 

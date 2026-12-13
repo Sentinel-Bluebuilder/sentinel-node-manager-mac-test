@@ -52,7 +52,7 @@ await check('a paid WireGuard session puts revenue on the node', async () => {
   assert(r.ok && r.json.downloadedBytes > 0, r.json?.error ?? r.json?.unsupported ?? r.text.slice(0, 300));
   return `${r.json.downloadedBytes} B, revenue ${r.json.revenueBefore} -> ${r.json.revenueAfter}`;
 });
-for (const [name, args] of [['a bad address', '--to notanaddress'], ['amount 0', '--amount 0']]) {
+for (const [name, args] of [['an address that is no wallet', '--to 11111111111111111111111111111112z'], ['a bad address', '--to notanaddress'], ['amount 0', '--amount 0'], ['amount -1', '--amount -1']]) {
   await check(`nodes.withdraw with ${name} is refused and moves nothing`, async () => {
     const before = await revenue(node.id);
     assert(before > 0, 'the node has no revenue, so this would prove nothing');
