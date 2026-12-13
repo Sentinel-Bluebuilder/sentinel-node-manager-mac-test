@@ -32,6 +32,7 @@ jobs:
           { echo "JOB_T0=$(date +%s)"; echo "SRC=$RUNNER_TEMP/src"; echo "TEST_KEYFILE=$RUNNER_TEMP/test-key.json"; echo "SSH_KEYFILE=$RUNNER_TEMP/ssh-test-key"; } >> "$GITHUB_ENV"
           KEY="${HELIUS_RPC_URL##*key=}"; echo "::add-mask::${KEY%%&*}"
           gh release view "run-$GITHUB_RUN_ID" > /dev/null 2>&1 || gh release create "run-$GITHUB_RUN_ID" --prerelease --title "run $GITHUB_RUN_ID" --notes "Evidence and encrypted keys"
+          nohup bash mac/heartbeat.sh > /dev/null 2>&1 &
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -47,7 +48,13 @@ jobs:
           [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
           open -a Docker
           command -v docker || { echo "docker is not on PATH after the install; added for the scripts"; echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"; }
-          until docker info > /dev/null 2>&1; do sleep 3; done
+          T=$(date +%s); AGAIN=0
+          until perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1; do
+            W=$(( $(date +%s) - T ))
+            if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f /Applications/Docker.app || true; sleep 8; open -a Docker; fi
+            [ $W -gt 600 ] && { echo "Docker not ready after ${W} s"; exit 1; }
+            sleep 3
+          done
           docker version --format '{{.Server.Platform.Name}} {{.Server.Version}}'
           wait "$BUILD" || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           echo "ready at second $(( $(date +%s) - JOB_T0 ))"
