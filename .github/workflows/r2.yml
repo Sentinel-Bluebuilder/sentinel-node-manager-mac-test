@@ -52,7 +52,7 @@ jobs:
         timeout-minutes: 40
         run: |
           cd "$SRC"
-          SNM_FAULT_RUNS=3000 npx vitest run tests/unit/action-faults.test.ts tests/unit/deploy-faults.test.ts tests/unit/removal-faults.test.ts tests/unit/removal-server-gone.test.ts tests/unit/server-loss.test.ts tests/unit/host-cleanup.test.ts tests/unit/node-config.test.ts tests/unit/node-health.test.ts
+          SNM_FAULT_RUNS=3000 npx vitest run tests/unit/action-faults.test.ts tests/unit/deploy-faults.test.ts tests/unit/removal-faults.test.ts tests/unit/removal-server-gone.test.ts tests/unit/server-loss.test.ts tests/unit/host-cleanup.test.ts tests/unit/node-config.test.ts tests/unit/node-health.test.ts tests/unit/atomic-file.test.ts tests/unit/run-node-recreate.test.ts tests/unit/host-keys-file.test.ts tests/unit/chain-clock.test.ts tests/unit/plain-messages.test.ts tests/unit/number-fixes-sweep.test.ts tests/unit/settings.test.ts tests/unit/adopt-move.test.ts
       - name: Config files under Docker Desktop
         timeout-minutes: 30
         run: |
