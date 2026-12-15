@@ -7,18 +7,19 @@ on:
     inputs:
       tag: { description: 'release with the encrypted bundle', required: true }
       sha: { description: 'sha256 of the bundle archive', required: true }
-      only: { description: 'probe, or groups: setup,use,ovpn,break,remove,finish', default: 'setup,use,ovpn,break,remove,finish' }
+      only: { description: 'probe, docker (Docker Desktop only, nothing paid), or groups: setup,use,ovpn,break,remove,finish', default: 'setup,use,ovpn,break,remove,finish' }
+      runner: { description: 'macos-15-intel (Intel) or macos-15 (Apple silicon)', default: 'macos-15-intel' }
 permissions:
   contents: write   # encrypted logs and node keys go to the bundle's release
 concurrency:
-  group: devnet-wallet   # one chain job at a time
+  group: devnet-wallet-${{ inputs.runner }}   # one chain job at a time per machine kind; lanes take turns by hand
   cancel-in-progress: false
 defaults:
   run:
     shell: bash
 jobs:
   mac:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 340
     env:
       GH_TOKEN: ${{ github.token }}
@@ -64,7 +65,7 @@ jobs:
           HOMEIP=$(S 'echo ${SSH_CLIENT%% *}'); echo "::add-mask::$HOMEIP"; echo "HOMEIP=$HOMEIP" >> "$GITHUB_ENV"
           echo "$N" | grep -qE 'packets [1-9][0-9]* [1-9]' || { echo 'UDP does not reach the relay from here'; exit 1; }
       - name: Build the app (unpacked)
-        if: inputs.only != 'probe'
+        if: inputs.only != 'probe' && inputs.only != 'docker'
         timeout-minutes: 25
         run: |
           cd "$SRC"
@@ -77,12 +78,13 @@ jobs:
         timeout-minutes: 20
         run: |
           set -uo pipefail
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg
+          ARCH=$( [ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64 ); echo "machine: $(uname -m), Docker Desktop for $ARCH"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/Docker.dmg"
           sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
           codesign --verify --deep --strict /Volumes/Docker/Docker.app || { echo 'Docker.app signature is not valid'; exit 1; }
           sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { echo 'Docker Desktop did not install'; exit 1; }
           D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
-          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true,"UseVirtualizationFrameworkRosetta":true}' > "$D/settings-store.json"
           echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
           open -a Docker
           T=$(date +%s); AGAIN=0
@@ -93,6 +95,8 @@ jobs:
             sleep 5
           done
           echo "engine $O after $(( $(date +%s) - T )) s"
+          # The node image is built for Intel: on Apple silicon it must run under Rosetta or emulation.
+          [ "$(uname -m)" = arm64 ] && { docker run --rm --platform linux/amd64 alpine uname -m 2>&1 | tail -1 | sed 's/^/an Intel container runs here: /'; }
           docker desktop version > /dev/null 2>&1 && echo 'docker desktop command: present' || echo 'docker desktop command: missing (relay-app.sh falls back to Docker.app)'
           pgrep -fl 'com.docker.virtualization|com.docker.hyperkit|qemu-system' | cut -c1-100 || echo 'no Docker VM process seen'
           # macOS firewall fully on, as on a careful user's Mac: every incoming connection blocked.
@@ -101,7 +105,7 @@ jobs:
           echo "$($F --getglobalstate); $($F --getblockall)"
       - name: App, wallet, test settings, key saver
         id: app
-        if: inputs.only != 'probe'
+        if: inputs.only != 'probe' && inputs.only != 'docker'
         timeout-minutes: 6
         run: |
           set -uo pipefail
@@ -152,7 +156,7 @@ jobs:
       # only PASS/FAIL names on the console, the log encrypted to the release.
       - name: Group runner
         id: groups
-        if: inputs.only != 'probe'
+        if: inputs.only != 'probe' && inputs.only != 'docker'
         timeout-minutes: 1
         run: |
           cat > "$RUNNER_TEMP/group.sh" <<'EOF'
@@ -175,7 +179,7 @@ jobs:
           EOF
       # Budget (340 min): about 25 before this, rows up to 180, finish up to 130, logs 5.
       - name: Relay rows
-        if: inputs.only != 'probe'
+        if: inputs.only != 'probe' && inputs.only != 'docker'
         timeout-minutes: 180
         run: |
           # A loop of this step's own: a background program from an earlier step may not outlive it.
@@ -200,7 +204,7 @@ jobs:
           RC=0; bash "$RUNNER_TEMP/group.sh" finish || RC=$?
           kill $SAVER; exit $RC
       - name: App logs, encrypted
-        if: always() && inputs.only != 'probe'
+        if: always() && inputs.only != 'probe' && inputs.only != 'docker'
         timeout-minutes: 5
         run: |
           D="$HOME/Library/Application Support/sentinel-node-manager-solana"
