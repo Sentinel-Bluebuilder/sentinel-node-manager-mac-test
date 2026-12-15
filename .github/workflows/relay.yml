@@ -7,7 +7,7 @@ on:
     inputs:
       tag: { description: 'release with the encrypted bundle', required: true }
       sha: { description: 'sha256 of the bundle archive', required: true }
-      only: { description: 'probe, or groups: setup,use,break,remove,finish', default: 'setup,use,break,remove,finish' }
+      only: { description: 'probe, or groups: setup,use,ovpn,break,remove,finish', default: 'setup,use,ovpn,break,remove,finish' }
 permissions:
   contents: write   # encrypted logs and node keys go to the bundle's release
 concurrency:
@@ -122,23 +122,30 @@ jobs:
           };
           fs.writeFileSync(out, JSON.stringify(env, null, 2), { mode: 0o600 });
           EOF
-          # Node keys leave this machine every minute, encrypted: a bond is never on a key that exists only here.
-          cat > "$RUNNER_TEMP/saver.sh" <<'EOF'
+          # Uploads replace a file by deleting it first: `gh release upload --clobber` answered 404 on Windows.
+          cat > "$RUNNER_TEMP/put.sh" <<'EOF'
+          #!/bin/bash
+          gh release delete-asset "$TAG" "$(basename "$1")" -y -R "$GITHUB_REPOSITORY" > /dev/null 2>&1
+          gh release upload "$TAG" "$1" -R "$GITHUB_REPOSITORY" > /dev/null 2>> "$RUNNER_TEMP/saver.log"
+          EOF
+          # Node keys leave this machine encrypted: before and after every group, and every minute while a step runs.
+          # One save at a time (a lock older than 5 min is taken as left by a killed save).
+          cat > "$RUNNER_TEMP/keys.sh" <<'EOF'
           #!/bin/bash
           D="$HOME/Library/Application Support/sentinel-node-manager-solana"
-          while true; do
-            if [ -d "$D/nodes" ]; then
-              tar -czf "$RUNNER_TEMP/keys.tgz" -C "$D" nodes 2> /dev/null \
-                && openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/keys.tgz" -out "$RUNNER_TEMP/keys-mac.enc" \
-                && gh release upload "$TAG" "$RUNNER_TEMP/keys-mac.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
-                || echo "$(date -u +%T) key upload failed" >> "$RUNNER_TEMP/saver.log"
-              rm -f "$RUNNER_TEMP/keys.tgz"
-            fi
-            sleep 60
-          done
+          [ -d "$D/nodes" ] || exit 0
+          L="$RUNNER_TEMP/keys.lock"
+          [ -d "$L" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +5)" ] && rmdir "$L"
+          mkdir "$L" 2> /dev/null || exit 0
+          trap 'rm -f "$RUNNER_TEMP/keys.tgz"; rmdir "$L"' EXIT
+          note() { echo "$(date -u +%FT%TZ) $1" >> "$RUNNER_TEMP/saver.log"; }
+          tar -czf "$RUNNER_TEMP/keys.tgz" -C "$D" nodes 2>> "$RUNNER_TEMP/saver.log" || { note 'not packed'; exit 1; }
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/keys.tgz" -out "$RUNNER_TEMP/keys-mac.enc" 2>> "$RUNNER_TEMP/saver.log" || { note 'not encrypted'; exit 1; }
+          bash "$RUNNER_TEMP/put.sh" "$RUNNER_TEMP/keys-mac.enc" || { note 'upload failed'; exit 1; }
+          note "saved $(find "$D/nodes" -type f | wc -l | tr -d ' ') files"
           EOF
-          nohup bash "$RUNNER_TEMP/saver.sh" > /dev/null 2>&1 &
-          echo 'key saver runs'
+          bash "$RUNNER_TEMP/keys.sh"
+          echo 'key saver ready'
       # One group: Docker and the app brought back if a group before left them down, output to a file,
       # only PASS/FAIL names on the console, the log encrypted to the release.
       - name: Group runner
@@ -153,13 +160,15 @@ jobs:
           echo "== $G at $(date -u +%H:%M:%S)Z"
           perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1 || bash mac/relay-app.sh docker-start
           bash mac/relay-app.sh start > /dev/null || echo "the app did not start before $G"
+          bash "$RUNNER_TEMP/keys.sh"
           LOG="$RUNNER_TEMP/rows-$G.log"
           node "$SRC/tests/e2e/relay-e2e.mjs" --env "$RUNNER_TEMP/env.json" --only "$G" --out "$RUNNER_TEMP/rows-$G.json" > "$LOG" 2>&1
           RC=$?
           grep -E '^(PASS|FAIL)  |^[0-9]+ passed' "$LOG" | sed 's/  - .*//' || true
           tar -czf "$RUNNER_TEMP/ev.tgz" -C "$RUNNER_TEMP" "rows-$G.log" $( [ -f "$RUNNER_TEMP/rows-$G.json" ] && echo "rows-$G.json" )
           openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/ev.tgz" -out "$RUNNER_TEMP/rows-mac-$G.enc"
-          gh release upload "$TAG" "$RUNNER_TEMP/rows-mac-$G.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null || echo "upload of rows-mac-$G failed"
+          bash "$RUNNER_TEMP/put.sh" "$RUNNER_TEMP/rows-mac-$G.enc" || echo "upload of rows-mac-$G failed"
+          bash "$RUNNER_TEMP/keys.sh"
           exit $RC
           EOF
       # Budget (340 min): about 25 before this, rows up to 180, finish up to 130, logs 5.
@@ -167,11 +176,14 @@ jobs:
         if: inputs.only != 'probe'
         timeout-minutes: 180
         run: |
+          # A loop of this step's own: a background program from an earlier step may not outlive it.
+          (while :; do bash "$RUNNER_TEMP/keys.sh"; sleep 60; done) & SAVER=$!
           ALL=0
           for G in $(echo '${{ inputs.only }}' | tr ',' ' '); do
             [ "$G" = finish ] && continue
             bash "$RUNNER_TEMP/group.sh" "$G"; ALL=$(( ALL | $? ))
           done
+          kill $SAVER
           exit $ALL
       # Its own step with its own time: rows that ran long, failed or timed out never take the bond wait's time away.
       - name: Finish (nodes removed, every bond back)
@@ -180,7 +192,10 @@ jobs:
         timeout-minutes: 130
         # group.sh first brings Docker back if it does not answer, and starts the app again unless its CLI answers.
         # With no node left, relay-e2e's finish row ends at once.
-        run: bash "$RUNNER_TEMP/group.sh" finish
+        run: |
+          (while :; do bash "$RUNNER_TEMP/keys.sh"; sleep 60; done) & SAVER=$!
+          bash "$RUNNER_TEMP/group.sh" finish; RC=$?
+          kill $SAVER; exit $RC
       - name: App logs, encrypted
         if: always() && inputs.only != 'probe'
         timeout-minutes: 5
@@ -190,4 +205,4 @@ jobs:
           mkdir -p "$RUNNER_TEMP/lg"; [ -d "$D/logs" ] && cp -R "$D/logs" "$RUNNER_TEMP/lg/app"; for f in $F; do cp "$RUNNER_TEMP/$f" "$RUNNER_TEMP/lg/"; done
           tar -czf "$RUNNER_TEMP/logs.tgz" -C "$RUNNER_TEMP" lg
           openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/logs.tgz" -out "$RUNNER_TEMP/logs-mac.enc"
-          gh release upload "$TAG" "$RUNNER_TEMP/logs-mac.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null
+          bash "$RUNNER_TEMP/put.sh" "$RUNNER_TEMP/logs-mac.enc"
