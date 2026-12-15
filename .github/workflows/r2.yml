@@ -1,0 +1,60 @@
+# Round 2 of the server-loss work on an Intel Mac: the fault simulators, and config files written under real
+# Docker Desktop. No wallet, no chain: nothing is paid. Started by hand only.
+name: r2
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release with the encrypted source', required: true }
+      sha: { description: 'sha256 of the source archive', required: true }
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Fetch, check and open the source; Docker Desktop alongside
+        timeout-minutes: 25
+        env:
+          R2_PASS: ${{ secrets.R2_PASS }}
+        run: |
+          nohup curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg > "$RUNNER_TEMP/dmg.log" 2>&1 & echo $! > "$RUNNER_TEMP/dmg.pid"
+          gh release download "${{ inputs.tag }}" -D "$RUNNER_TEMP/dl"
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:R2_PASS -in "$RUNNER_TEMP/dl/src.enc" -out "$RUNNER_TEMP/src.tgz"
+          echo "${{ inputs.sha }}  $RUNNER_TEMP/src.tgz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/src" && tar -xzf "$RUNNER_TEMP/src.tgz" -C "$RUNNER_TEMP/src"
+          echo "SRC=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
+          (cd "$RUNNER_TEMP/src" && npm ci --no-audit --no-fund) > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -40 "$RUNNER_TEMP/npm.log"; exit 1; }
+          while kill -0 "$(cat "$RUNNER_TEMP/dmg.pid")" 2>/dev/null; do sleep 2; done
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          open -a Docker
+          echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
+          T=$(date +%s); AGAIN=0
+          until perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1; do
+            W=$(( $(date +%s) - T ))
+            if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f /Applications/Docker.app || true; sleep 8; open -a Docker; fi
+            [ $W -gt 600 ] && { echo "Docker not ready after ${W} s"; exit 1; }
+            sleep 3
+          done
+          docker version --format '{{.Server.Platform.Name}} {{.Server.Version}}'
+      - name: Fault simulators
+        timeout-minutes: 40
+        run: |
+          cd "$SRC"
+          SNM_FAULT_RUNS=3000 npx vitest run tests/unit/action-faults.test.ts tests/unit/deploy-faults.test.ts tests/unit/removal-faults.test.ts tests/unit/removal-server-gone.test.ts tests/unit/server-loss.test.ts tests/unit/host-cleanup.test.ts tests/unit/node-config.test.ts tests/unit/node-health.test.ts
+      - name: Config files under Docker Desktop
+        timeout-minutes: 30
+        run: |
+          cd "$SRC"
+          SNM_WRITE_ROUNDS=1000 npx vitest run --config tests/e2e/local-write/vitest.config.ts
