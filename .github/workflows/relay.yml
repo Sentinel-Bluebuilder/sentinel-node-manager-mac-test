@@ -75,14 +75,19 @@ jobs:
           echo "built: ${A#release/}"
       - name: Docker Desktop, then the macOS firewall fully on
         if: inputs.only != 'probe'
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           set -uo pipefail
           ARCH=$( [ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64 ); echo "machine: $(uname -m), Docker Desktop for $ARCH"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/Docker.dmg"
-          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
-          codesign --verify --deep --strict /Volumes/Docker/Docker.app || { echo 'Docker.app signature is not valid'; exit 1; }
-          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { echo 'Docker Desktop did not install'; exit 1; }
+          t() { echo "$(date -u +%H:%M:%S) $*"; }
+          # Each part has its own time limit and says when it is done: a hang names itself.
+          t download; perl -e 'alarm 300; exec @ARGV' curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/Docker.dmg" || { t 'download failed or took over 5 min'; exit 1; }
+          t "downloaded $(du -m "$RUNNER_TEMP/Docker.dmg" | cut -f1) MB"
+          perl -e 'alarm 180; exec @ARGV' sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg" || { t 'disk image not attached within 3 min'; exit 1; }
+          t attached; perl -e 'alarm 300; exec @ARGV' codesign --verify --deep --strict /Volumes/Docker/Docker.app || { t 'Docker.app signature not valid, or check over 5 min'; exit 1; }
+          t "signature ok, version $(defaults read /Volumes/Docker/Docker.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)"
+          perl -e 'alarm 300; exec @ARGV' sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { t 'Docker Desktop did not install within 5 min'; exit 1; }
+          t installed
           D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
           [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true,"UseVirtualizationFrameworkRosetta":true}' > "$D/settings-store.json"
           echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
