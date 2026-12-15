@@ -49,6 +49,8 @@ jobs:
           RELAY=$(node -e 'process.stdout.write(require(process.argv[1]).relay)' "$NR/hosts.json")
           S() { ssh -i "$NR/rk" -o StrictHostKeyChecking=accept-new -o BatchMode=yes "root@$RELAY" "$@"; }
           # A listener on the relay counts what arrives on 51820 and one node port; nothing is installed there.
+          # A relay left by an earlier run holds 51820: take it down first, or the listener cannot bind.
+          S 'systemctl disable -q --now wg-quick@nmrelay0 2>/dev/null; nft delete table ip nmrelay 2>/dev/null; ip link del nmrelay0 2>/dev/null; rm -f /etc/wireguard/nmrelay*; true' || { echo 'no SSH to the relay'; exit 1; }
           S 'cat > /tmp/udp-probe.py' < mac/udp-probe.py || { echo 'no SSH to the relay'; exit 1; }
           S 'python3 /tmp/udp-probe.py; rm -f /tmp/udp-probe.py' > "$RUNNER_TEMP/probe.out" 2>&1 & P=$!
           sleep 8
