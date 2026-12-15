@@ -2,6 +2,7 @@
 # relay-app.sh <verb>: the packaged app and Docker Desktop on this Mac runner, for tests/e2e/relay-e2e.mjs.
 #   start | kill | stop       the app with its CLI server on (stops only the app this script runs)
 #   docker-restart | docker-stop | docker-start | vm-kill
+DOCKER_APP=${DOCKER_APP:-/Applications/Docker.app}   # where Docker Desktop is; the workflow finds it after install
 set -uo pipefail
 APP=$(find "$SRC/release" -maxdepth 2 -name '*.app' | head -1)
 CFG="$HOME/Library/Application Support/sentinel-node-manager-solana"
@@ -66,16 +67,16 @@ case "${1:-}" in
   docker-restart)
     if ! limit 300 docker desktop restart > /dev/null 2>&1; then
       echo "docker desktop restart refused; restarting Docker.app"
-      limit 60 osascript -e 'quit app "Docker"' || pkill -f /Applications/Docker.app || true
-      wait_docker_gone || pkill -9 -f /Applications/Docker.app || true
-      sleep 3; open -a Docker
+      limit 60 osascript -e "quit app \"$(basename "$DOCKER_APP" .app)\"" || pkill -f "$DOCKER_APP" || true
+      wait_docker_gone || pkill -9 -f "$DOCKER_APP" || true
+      sleep 3; open "$DOCKER_APP"
     fi
     wait_docker ;;
   docker-stop)
-    limit 120 docker desktop stop > /dev/null 2>&1 || limit 60 osascript -e 'quit app "Docker"' || pkill -f /Applications/Docker.app || true
+    limit 120 docker desktop stop > /dev/null 2>&1 || limit 60 osascript -e "quit app \"$(basename "$DOCKER_APP" .app)\"" || pkill -f "$DOCKER_APP" || true
     wait_docker_gone ;;
   docker-start)
-    limit 120 docker desktop start > /dev/null 2>&1 || open -a Docker
+    limit 120 docker desktop start > /dev/null 2>&1 || open "$DOCKER_APP"
     wait_docker ;;
   # The nearest thing to a laptop's sleep here: Docker's Linux machine is gone at once, without a clean stop.
   vm-kill)
