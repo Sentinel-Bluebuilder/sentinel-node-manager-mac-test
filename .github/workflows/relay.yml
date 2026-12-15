@@ -1,0 +1,168 @@
+# The relay of the desktop app on an Intel Mac with Docker Desktop: setup, paid use, breaking it, removal, bond back.
+# Started by hand only. Source, keys and addresses come in one encrypted file; every log is encrypted before upload,
+# and the console shows only row names with PASS or FAIL.
+name: relay
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release with the encrypted bundle', required: true }
+      sha: { description: 'sha256 of the bundle archive', required: true }
+      only: { description: 'probe, or groups: setup,use,break,remove,finish', default: 'setup,use,break,remove,finish' }
+permissions:
+  contents: write   # encrypted logs and node keys go to the bundle's release
+concurrency:
+  group: devnet-wallet   # one chain job at a time
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELAY_PASS: ${{ secrets.RELAY_PASS }}
+      TAG: ${{ inputs.tag }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4   # mac/relay-app.sh only; the app comes from the bundle, never from app/
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Fetch, check and open the bundle
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -p bundle.enc -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/dl"
+          openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/dl/bundle.enc" -out "$RUNNER_TEMP/b.tgz" || { echo 'bundle not opened'; exit 1; }
+          GOT=$(shasum -a 256 "$RUNNER_TEMP/b.tgz" | cut -d' ' -f1)
+          [ "$(echo "$GOT" | tr A-F a-f)" = "$(echo '${{ inputs.sha }}' | tr A-F a-f)" ] || { echo 'hash mismatch'; exit 1; }
+          B="$RUNNER_TEMP/b"; mkdir -p "$B"; tar -xzf "$RUNNER_TEMP/b.tgz" -C "$B"; rm -f "$RUNNER_TEMP/b.tgz"
+          { echo "SRC=$B/src"; echo "NR=$B/nr"; } >> "$GITHUB_ENV"
+          # Addresses never reach the console.
+          node -e 'const h=require(process.argv[1]); for (const v of [h.relay,h.relayInternal,h.client]) if (v) console.log("::add-mask::"+v)' "$B/nr/hosts.json"
+          chmod 700 "$B/nr"; chmod 600 "$B/nr/rk" "$B/nr/wallet.json"
+      - name: Probe, before anything is paid or installed
+        timeout-minutes: 5
+        run: |
+          set -uo pipefail
+          RELAY=$(node -e 'process.stdout.write(require(process.argv[1]).relay)' "$NR/hosts.json")
+          S() { ssh -i "$NR/rk" -o StrictHostKeyChecking=accept-new -o BatchMode=yes "root@$RELAY" "$@"; }
+          # A listener on the relay counts what arrives on 51820 and one node port; nothing is installed there.
+          S 'cat > /tmp/udp-probe.py' < mac/udp-probe.py || { echo 'no SSH to the relay'; exit 1; }
+          S 'python3 /tmp/udp-probe.py; rm -f /tmp/udp-probe.py' > "$RUNNER_TEMP/probe.out" 2>&1 & P=$!
+          sleep 8
+          node -e '
+            const s = require("dgram").createSocket("udp4"); const buf = Buffer.alloc(200, 1); let i = 0;
+            const t = setInterval(() => { for (const port of [51820, 20003]) s.send(buf, port, process.argv[1]); if (++i === 20) { clearInterval(t); setTimeout(() => s.close(), 500); } }, 100);
+          ' "$RELAY"
+          wait $P; N=$(cat "$RUNNER_TEMP/probe.out")
+          echo "UDP from this runner to the relay (51820, 20003), $N"
+          # This connection's public address, as the relay sees it: no outside service asked.
+          HOMEIP=$(S 'echo ${SSH_CLIENT%% *}'); echo "::add-mask::$HOMEIP"; echo "HOMEIP=$HOMEIP" >> "$GITHUB_ENV"
+          echo "$N" | grep -qE 'packets [1-9][0-9]* [1-9]' || { echo 'UDP does not reach the relay from here'; exit 1; }
+      - name: Build the app (unpacked)
+        if: inputs.only != 'probe'
+        timeout-minutes: 25
+        run: |
+          cd "$SRC"
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'npm ci failed'; exit 1; }
+          npm run package:dir >> "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'build failed'; exit 1; }
+          A=$(find release -maxdepth 2 -name '*.app' | head -1); [ -n "$A" ] || { echo 'no .app in release'; exit 1; }
+          echo "built: ${A#release/}"
+      - name: Docker Desktop, then the macOS firewall fully on
+        if: inputs.only != 'probe'
+        timeout-minutes: 20
+        run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg
+          sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg"
+          codesign --verify --deep --strict /Volumes/Docker/Docker.app || { echo 'Docker.app signature is not valid'; exit 1; }
+          sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { echo 'Docker Desktop did not install'; exit 1; }
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          echo /Applications/Docker.app/Contents/Resources/bin >> "$GITHUB_PATH"; export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
+          open -a Docker
+          T=$(date +%s); AGAIN=0
+          until O=$(perl -e 'alarm 20; exec @ARGV' docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
+            W=$(( $(date +%s) - T ))
+            if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f /Applications/Docker.app || true; sleep 8; open -a Docker; fi
+            [ $W -gt 600 ] && { echo "engine not up after ${W} s"; exit 1; }
+            sleep 5
+          done
+          echo "engine $O after $(( $(date +%s) - T )) s"
+          docker desktop version > /dev/null 2>&1 && echo 'docker desktop command: present' || echo 'docker desktop command: missing (relay-app.sh falls back to Docker.app)'
+          pgrep -fl 'com.docker.virtualization|com.docker.hyperkit|qemu-system' | cut -c1-100 || echo 'no Docker VM process seen'
+          # macOS firewall fully on, as on a careful user's Mac: every incoming connection blocked.
+          F=/usr/libexec/ApplicationFirewall/socketfilterfw
+          sudo $F --setglobalstate on > /dev/null; sudo $F --setblockall on > /dev/null
+          echo "$($F --getglobalstate); $($F --getblockall)"
+      - name: App, wallet, test settings, key saver
+        if: inputs.only != 'probe'
+        timeout-minutes: 6
+        run: |
+          set -uo pipefail
+          bash mac/relay-app.sh start || exit 1
+          node "$SRC/bin/sentinel-node-manager.js" -e "wallet.importKey --file \"$NR/wallet.json\"" > /dev/null 2>&1 || { echo 'wallet not imported'; exit 1; }
+          node - "$NR" "$RUNNER_TEMP/env.json" <<'EOF'
+          const fs = require('fs');
+          const [nr, out] = process.argv.slice(2);
+          const h = JSON.parse(fs.readFileSync(`${nr}/hosts.json`, 'utf8'));
+          const me = `bash ${process.env.GITHUB_WORKSPACE}/mac/relay-app.sh`;
+          const ssh = `ssh -i ${nr}/rk -o StrictHostKeyChecking=accept-new -o BatchMode=yes`;
+          const env = {
+            os: 'darwin', home: process.env.HOME, dataDir: `${process.env.HOME}/Library/Application Support/sentinel-node-manager-solana`,
+            shell: ['bash', '-c'], app: `${me} %`,
+            ops: { dockerRestart: `${me} docker-restart`, dockerStop: `${me} docker-stop`, dockerStart: `${me} docker-start`, vmKill: `${me} vm-kill` },
+            relay: { host: h.relay, internal: h.relayInternal, port: 22, control: `${ssh} root@${h.relay}`, logins: { key: `--ssh-user root --ssh-key-file ${nr}/rk` } },
+            client: `${ssh} Connect@${h.client}`, clientKeys: h.clientKeys,
+            vmImage: 'node-manager/dvpnd:prebuilt-0.3.11',
+            homeIp: process.env.HOMEIP, clean: '', loginRows: [], secrets: [h.relay, h.relayInternal, h.client, process.env.HOMEIP],
+          };
+          fs.writeFileSync(out, JSON.stringify(env, null, 2), { mode: 0o600 });
+          EOF
+          # Node keys leave this machine every minute, encrypted: a bond is never on a key that exists only here.
+          cat > "$RUNNER_TEMP/saver.sh" <<'EOF'
+          #!/bin/bash
+          D="$HOME/Library/Application Support/sentinel-node-manager-solana"
+          while true; do
+            if [ -d "$D/nodes" ]; then
+              tar -czf "$RUNNER_TEMP/keys.tgz" -C "$D" nodes 2> /dev/null \
+                && openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/keys.tgz" -out "$RUNNER_TEMP/keys-mac.enc" \
+                && gh release upload "$TAG" "$RUNNER_TEMP/keys-mac.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+                || echo "$(date -u +%T) key upload failed" >> "$RUNNER_TEMP/saver.log"
+              rm -f "$RUNNER_TEMP/keys.tgz"
+            fi
+            sleep 60
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/saver.sh" > /dev/null 2>&1 &
+          echo 'key saver runs'
+      - name: Relay rows
+        if: inputs.only != 'probe'
+        timeout-minutes: 300
+        run: |
+          set -uo pipefail
+          ALL=0
+          for G in $(echo '${{ inputs.only }}' | tr ',' ' '); do
+            echo "== $G at $(date -u +%H:%M:%S)Z"
+            pgrep -f "$SRC/release/.*\.app/Contents/MacOS/" > /dev/null || bash mac/relay-app.sh start
+            LOG="$RUNNER_TEMP/rows-$G.log"
+            node "$SRC/tests/e2e/relay-e2e.mjs" --env "$RUNNER_TEMP/env.json" --only "$G" --out "$RUNNER_TEMP/rows-$G.json" > "$LOG" 2>&1
+            RC=$?; ALL=$(( ALL | RC ))
+            grep -E '^(PASS|FAIL)  |^[0-9]+ passed' "$LOG" | sed 's/  - .*//' || true
+            tar -czf "$RUNNER_TEMP/ev.tgz" -C "$RUNNER_TEMP" "rows-$G.log" $( [ -f "$RUNNER_TEMP/rows-$G.json" ] && echo "rows-$G.json" )
+            openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/ev.tgz" -out "$RUNNER_TEMP/rows-mac-$G.enc"
+            gh release upload "$TAG" "$RUNNER_TEMP/rows-mac-$G.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null || echo "upload of rows-mac-$G failed"
+          done
+          exit $ALL
+      - name: App logs, encrypted
+        if: always() && inputs.only != 'probe'
+        timeout-minutes: 5
+        run: |
+          D="$HOME/Library/Application Support/sentinel-node-manager-solana"
+          F=$(cd "$RUNNER_TEMP" && ls app-out.log saver.log build.log 2> /dev/null)
+          mkdir -p "$RUNNER_TEMP/lg"; [ -d "$D/logs" ] && cp -R "$D/logs" "$RUNNER_TEMP/lg/app"; for f in $F; do cp "$RUNNER_TEMP/$f" "$RUNNER_TEMP/lg/"; done
+          tar -czf "$RUNNER_TEMP/logs.tgz" -C "$RUNNER_TEMP" lg
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/logs.tgz" -out "$RUNNER_TEMP/logs-mac.enc"
+          gh release upload "$TAG" "$RUNNER_TEMP/logs-mac.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null
