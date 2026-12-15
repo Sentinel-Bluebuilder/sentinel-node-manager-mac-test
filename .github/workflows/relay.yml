@@ -89,7 +89,7 @@ jobs:
           perl -e 'alarm 300; exec @ARGV' sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { t 'Docker Desktop did not install within 5 min'; exit 1; }
           t installed
           # Docker Desktop 4.103 no longer lands as /Applications/Docker.app for sure: find where it went.
-          A=$(ls -d /Applications/Docker*.app "$HOME"/Applications/Docker*.app 2>/dev/null | head -1)
+          A=$(ls -d /Applications/Docker*.app "$HOME"/Applications/Docker*.app 2>/dev/null | head -1 || true)
           [ -n "$A" ] || { t "no Docker app after install: $(ls /Applications | tr '\n' ' ')"; exit 1; }
           t "app: $A"; echo "DOCKER_APP=$A" >> "$GITHUB_ENV"
           D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
