@@ -45,19 +45,26 @@ jobs:
           cd "$SRC"
           npm ci --no-audit --no-fund > "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'npm ci failed'; exit 1; }
           npx electron-vite build >> "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'build failed'; exit 1; }
+          if [[ "${{ inputs.runner }}" == ubuntu* ]]; then
+            # Ubuntu 24.04 blocks unprivileged user namespaces: give Chromium its setuid sandbox, as a .deb install does.
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+            sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          fi
           echo built
       - name: Measure fixture (hidden window)
         timeout-minutes: 5
         run: |
           cd "$SRC"
           if [[ "${{ inputs.runner }}" == ubuntu* ]]; then X="xvfb-run -a"; else X=""; fi
-          $X npx electron tests/e2e/inspect/measure-fixture.cjs 2>&1 | grep -E 'PASS|FAIL' || true
+          $X npx electron tests/e2e/inspect/measure-fixture.cjs > "$RUNNER_TEMP/fixture.log" 2>&1 || true
+          grep -E 'PASS|FAIL' "$RUNNER_TEMP/fixture.log" || tail -15 "$RUNNER_TEMP/fixture.log"
       - name: Inspect every screen
         timeout-minutes: 50
         run: |
           cd "$SRC"
           if [[ "${{ inputs.runner }}" == ubuntu* ]]; then X="xvfb-run -a -s '-screen 0 1920x1080x24'"; else X=""; fi
           set +e
+          export SNM_INSPECT_VERBOSE=1
           eval $X node tools/inspect/run.mjs --user-data-dir "$RUNNER_TEMP/ud" ${{ inputs.args }} > "$RUNNER_TEMP/run.log" 2>&1
           echo "RUN_EXIT=$?" >> "$GITHUB_ENV"
           grep -E '^[0-9]+ screens|FAIL' "$RUNNER_TEMP/run.log" | head -40
@@ -67,7 +74,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           D=$(ls -d ud/inspect/*/ 2>/dev/null | tail -1 || true)
-          mkdir -p out; cp run.log build.log out/ 2>/dev/null || true
+          mkdir -p out; cp run.log build.log fixture.log out/ 2>/dev/null || true
           [ -n "$D" ] && cp -r "$D" out/run
           [ -d ud/logs ] && cp -r ud/logs out/app-logs
           tar -czf out.tgz out
