@@ -181,7 +181,8 @@ jobs:
           ALL=0
           for G in $(echo '${{ inputs.only }}' | tr ',' ' '); do
             [ "$G" = finish ] && continue
-            bash "$RUNNER_TEMP/group.sh" "$G"; ALL=$(( ALL | $? ))
+            # GitHub runs bash with -e: a failed group must not end the step and skip the groups after it.
+            bash "$RUNNER_TEMP/group.sh" "$G" || ALL=1
           done
           kill $SAVER
           exit $ALL
@@ -194,7 +195,7 @@ jobs:
         # With no node left, relay-e2e's finish row ends at once.
         run: |
           (while :; do bash "$RUNNER_TEMP/keys.sh"; sleep 60; done) & SAVER=$!
-          bash "$RUNNER_TEMP/group.sh" finish; RC=$?
+          RC=0; bash "$RUNNER_TEMP/group.sh" finish || RC=$?
           kill $SAVER; exit $RC
       - name: App logs, encrypted
         if: always() && inputs.only != 'probe'
