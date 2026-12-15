@@ -28,7 +28,7 @@ jobs:
         run: |
           nohup curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" https://desktop.docker.com/mac/main/amd64/Docker.dmg > "$RUNNER_TEMP/dmg.log" 2>&1 & echo $! > "$RUNNER_TEMP/dmg.pid"
           gh release download "${{ inputs.tag }}" -D "$RUNNER_TEMP/dl"
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:R2_PASS -in "$RUNNER_TEMP/dl/src.enc" -out "$RUNNER_TEMP/src.tgz"
+          openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:R2_PASS -in "$RUNNER_TEMP/dl/src.enc" -out "$RUNNER_TEMP/src.tgz"
           echo "${{ inputs.sha }}  $RUNNER_TEMP/src.tgz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/src" && tar -xzf "$RUNNER_TEMP/src.tgz" -C "$RUNNER_TEMP/src"
           echo "SRC=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
