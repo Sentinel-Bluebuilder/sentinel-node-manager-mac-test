@@ -1,0 +1,81 @@
+# Screen inspection of the desktop app on macOS and Linux: every screen, no window, simulation data only.
+# Started by hand only. The source comes in one encrypted file; results are encrypted before upload.
+# Nothing here touches a wallet, a chain or Docker.
+name: inspect
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'release with the encrypted bundle', required: true }
+      sha: { description: 'sha256 of the bundle archive', required: true }
+      runner: { description: 'macos-15-intel, macos-15 (Apple silicon) or ubuntu-24.04', default: 'macos-15' }
+      args: { description: 'extra runner options', default: '--data normal --sizes 1024x640,1280x720 --themes dark,light' }
+permissions:
+  contents: write   # the encrypted result goes to the bundle's release
+defaults:
+  run:
+    shell: bash
+jobs:
+  inspect:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELAY_PASS: ${{ secrets.RELAY_PASS }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Fetch, check and open the bundle
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -p bundle.enc -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/dl"
+          openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/dl/bundle.enc" -out "$RUNNER_TEMP/b.tgz" || { echo 'bundle not opened'; exit 1; }
+          GOT=$( (shasum -a 256 "$RUNNER_TEMP/b.tgz" 2>/dev/null || sha256sum "$RUNNER_TEMP/b.tgz") | cut -d' ' -f1)
+          [ "$GOT" = "${{ inputs.sha }}" ] || { echo 'hash mismatch'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/src"; tar -xzf "$RUNNER_TEMP/b.tgz" -C "$RUNNER_TEMP/src"; rm -f "$RUNNER_TEMP/b.tgz"
+          echo "SRC=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
+      - name: Linux display and libraries
+        if: startsWith(inputs.runner, 'ubuntu')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2t64 libxss1 > /dev/null
+      - name: Build
+        timeout-minutes: 25
+        run: |
+          cd "$SRC"
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'npm ci failed'; exit 1; }
+          npx electron-vite build >> "$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; echo 'build failed'; exit 1; }
+          echo built
+      - name: Measure fixture (hidden window)
+        timeout-minutes: 5
+        run: |
+          cd "$SRC"
+          if [[ "${{ inputs.runner }}" == ubuntu* ]]; then X="xvfb-run -a"; else X=""; fi
+          $X npx electron tests/e2e/inspect/measure-fixture.cjs 2>&1 | grep -E 'PASS|FAIL' || true
+      - name: Inspect every screen
+        timeout-minutes: 50
+        run: |
+          cd "$SRC"
+          if [[ "${{ inputs.runner }}" == ubuntu* ]]; then X="xvfb-run -a -s '-screen 0 1920x1080x24'"; else X=""; fi
+          set +e
+          eval $X node tools/inspect/run.mjs --user-data-dir "$RUNNER_TEMP/ud" ${{ inputs.args }} > "$RUNNER_TEMP/run.log" 2>&1
+          echo "RUN_EXIT=$?" >> "$GITHUB_ENV"
+          grep -E '^[0-9]+ screens|FAIL' "$RUNNER_TEMP/run.log" | head -40
+      - name: Encrypt and upload the result
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          D=$(ls -d ud/inspect/*/ 2>/dev/null | tail -1 || true)
+          mkdir -p out; cp run.log build.log out/ 2>/dev/null || true
+          [ -n "$D" ] && cp -r "$D" out/run
+          [ -d ud/logs ] && cp -r ud/logs out/app-logs
+          tar -czf out.tgz out
+          N="inspect-${{ inputs.runner }}-${{ github.run_id }}.enc"
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in out.tgz -out "$N"
+          gh release upload "$TAG" "$N" -R "$GITHUB_REPOSITORY" > /dev/null
+          echo "uploaded $N"
+      - name: Result
+        run: |
+          echo "runner exit ${RUN_EXIT:-unknown}"
+          [ "${RUN_EXIT:-1}" = "0" ]
