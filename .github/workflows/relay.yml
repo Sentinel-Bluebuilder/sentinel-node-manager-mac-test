@@ -98,6 +98,7 @@ jobs:
           sudo $F --setglobalstate on > /dev/null; sudo $F --setblockall on > /dev/null
           echo "$($F --getglobalstate); $($F --getblockall)"
       - name: App, wallet, test settings, key saver
+        id: app
         if: inputs.only != 'probe'
         timeout-minutes: 6
         run: |
@@ -138,24 +139,48 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/saver.sh" > /dev/null 2>&1 &
           echo 'key saver runs'
+      # One group: Docker and the app brought back if a group before left them down, output to a file,
+      # only PASS/FAIL names on the console, the log encrypted to the release.
+      - name: Group runner
+        id: groups
+        if: inputs.only != 'probe'
+        timeout-minutes: 1
+        run: |
+          cat > "$RUNNER_TEMP/group.sh" <<'EOF'
+          #!/bin/bash
+          set -uo pipefail
+          G=$1
+          echo "== $G at $(date -u +%H:%M:%S)Z"
+          perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1 || bash mac/relay-app.sh docker-start
+          bash mac/relay-app.sh start > /dev/null || echo "the app did not start before $G"
+          LOG="$RUNNER_TEMP/rows-$G.log"
+          node "$SRC/tests/e2e/relay-e2e.mjs" --env "$RUNNER_TEMP/env.json" --only "$G" --out "$RUNNER_TEMP/rows-$G.json" > "$LOG" 2>&1
+          RC=$?
+          grep -E '^(PASS|FAIL)  |^[0-9]+ passed' "$LOG" | sed 's/  - .*//' || true
+          tar -czf "$RUNNER_TEMP/ev.tgz" -C "$RUNNER_TEMP" "rows-$G.log" $( [ -f "$RUNNER_TEMP/rows-$G.json" ] && echo "rows-$G.json" )
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/ev.tgz" -out "$RUNNER_TEMP/rows-mac-$G.enc"
+          gh release upload "$TAG" "$RUNNER_TEMP/rows-mac-$G.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null || echo "upload of rows-mac-$G failed"
+          exit $RC
+          EOF
+      # Budget (340 min): about 25 before this, rows up to 180, finish up to 130, logs 5.
       - name: Relay rows
         if: inputs.only != 'probe'
-        timeout-minutes: 300
+        timeout-minutes: 180
         run: |
-          set -uo pipefail
           ALL=0
           for G in $(echo '${{ inputs.only }}' | tr ',' ' '); do
-            echo "== $G at $(date -u +%H:%M:%S)Z"
-            pgrep -f "$SRC/release/.*\.app/Contents/MacOS/" > /dev/null || bash mac/relay-app.sh start
-            LOG="$RUNNER_TEMP/rows-$G.log"
-            node "$SRC/tests/e2e/relay-e2e.mjs" --env "$RUNNER_TEMP/env.json" --only "$G" --out "$RUNNER_TEMP/rows-$G.json" > "$LOG" 2>&1
-            RC=$?; ALL=$(( ALL | RC ))
-            grep -E '^(PASS|FAIL)  |^[0-9]+ passed' "$LOG" | sed 's/  - .*//' || true
-            tar -czf "$RUNNER_TEMP/ev.tgz" -C "$RUNNER_TEMP" "rows-$G.log" $( [ -f "$RUNNER_TEMP/rows-$G.json" ] && echo "rows-$G.json" )
-            openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:RELAY_PASS -in "$RUNNER_TEMP/ev.tgz" -out "$RUNNER_TEMP/rows-mac-$G.enc"
-            gh release upload "$TAG" "$RUNNER_TEMP/rows-mac-$G.enc" --clobber -R "$GITHUB_REPOSITORY" > /dev/null || echo "upload of rows-mac-$G failed"
+            [ "$G" = finish ] && continue
+            bash "$RUNNER_TEMP/group.sh" "$G"; ALL=$(( ALL | $? ))
           done
           exit $ALL
+      # Its own step with its own time: rows that ran long, failed or timed out never take the bond wait's time away.
+      - name: Finish (nodes removed, every bond back)
+        # Runs after rows that failed, timed out or were cancelled too, once the app and the group runner were set up.
+        if: always() && steps.app.outcome == 'success' && steps.groups.outcome == 'success' && contains(format(',{0},', inputs.only), ',finish,')
+        timeout-minutes: 130
+        # group.sh first brings Docker back if it does not answer, and starts the app again unless its CLI answers.
+        # With no node left, relay-e2e's finish row ends at once.
+        run: bash "$RUNNER_TEMP/group.sh" finish
       - name: App logs, encrypted
         if: always() && inputs.only != 'probe'
         timeout-minutes: 5

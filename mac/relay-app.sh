@@ -39,15 +39,19 @@ stop_app() { # $1 = TERM or KILL
   echo "app stopped ($1)"
 }
 
+answers() { [ -f "$CFG/cli-endpoint.json" ] && limit 20 node "$CLI" -e settings.get > /dev/null 2>&1; }
+
 start_app() {
-  [ -n "$(pids)" ] && { echo "the app runs already"; return 0; }
+  answers && { echo "the app runs already"; return 0; }
+  # Processes that do not answer (a hung app, or helpers left by a crash) would hold the start back: end them first.
+  [ -n "$(pids)" ] && { echo "app processes that do not answer: ending them"; stop_app KILL || return 1; }
   rm -f "$CFG/cli-endpoint.json" "$SOCK"
   local bin="$APP/Contents/MacOS/$(defaults read "$APP/Contents/Info" CFBundleExecutable)"
   local t=$(date +%s)
   SNM_AUTO_START_CLI=1 SNM_AUTO_START_CLI_TOKEN=i-understand-this-opens-a-local-control-channel \
     nohup "$bin" >> "$RUNNER_TEMP/app-out.log" 2>&1 &
   while [ $(( $(date +%s) - t )) -lt 120 ]; do
-    if [ -f "$CFG/cli-endpoint.json" ] && limit 20 node "$CLI" -e settings.get > /dev/null 2>&1; then
+    if answers; then
       echo "app answers after $(( $(date +%s) - t )) s"; return 0
     fi
     sleep 2
