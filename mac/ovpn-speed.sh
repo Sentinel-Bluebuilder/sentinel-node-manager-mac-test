@@ -49,7 +49,7 @@ run ospd-s; run ospd-c
 S_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ospd-s)
 docker exec -d ospd-s iperf3 -s
 sleep 1
-speed() { docker exec ospd-c iperf3 -c "$1" -t 10 -f m $2 2>&1 | grep -E 'receiver' | awk '{print $7, $8}'; }
+speed() { docker exec ospd-c iperf3 -c "$1" -t 10 -f m ${2:-} 2>&1 | grep -E 'receiver' | awk '{print $7, $8}'; }
 
 t "no tunnel, container to container"
 echo "down $(speed "$S_IP" -R) | up $(speed "$S_IP")"
