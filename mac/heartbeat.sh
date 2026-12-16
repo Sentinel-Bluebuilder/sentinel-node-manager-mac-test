@@ -2,7 +2,7 @@
 # heartbeat.sh : once a minute, the state of this Mac and of Docker Desktop, encrypted, as one file of the run's release.
 # GitHub shows no log of a step that is still running, and a frozen runner never sends one.
 set -uo pipefail
-limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+limit() { perl "$(dirname "$0")/limit.pl" "$@"; }   # hard kill: docker ignores SIGALRM
 B="$RUNNER_TEMP/heartbeat"; mkdir -p "$B"
 L="$HOME/Library/Containers/com.docker.docker/Data/log"
 while true; do

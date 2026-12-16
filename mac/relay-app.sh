@@ -8,7 +8,7 @@ APP=$(find "$SRC/release" -maxdepth 2 -name '*.app' | head -1)
 CFG="$HOME/Library/Application Support/sentinel-node-manager-solana"
 SOCK="$HOME/.sentinel-node-manager-solana/cli.sock"
 CLI="$SRC/bin/sentinel-node-manager.js"
-limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+limit() { perl "$(dirname "$0")/limit.pl" "$@"; }   # hard kill: docker ignores SIGALRM
 pids() { pgrep -f "$APP/Contents/" || true; }
 
 docker_up() { limit 15 docker info --format '{{.OSType}}' > /dev/null 2>&1; }

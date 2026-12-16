@@ -81,12 +81,12 @@ jobs:
           ARCH=$( [ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64 ); echo "machine: $(uname -m), Docker Desktop for $ARCH"
           t() { echo "$(date -u +%H:%M:%S) $*"; }
           # Each part has its own time limit and says when it is done: a hang names itself.
-          t download; perl -e 'alarm 300; exec @ARGV' curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/247973/Docker.dmg" || { t 'download failed or took over 5 min'; exit 1; }
+          t download; perl "$GITHUB_WORKSPACE/mac/limit.pl" 300 curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/247973/Docker.dmg" || { t 'download failed or took over 5 min'; exit 1; }
           t "downloaded $(du -m "$RUNNER_TEMP/Docker.dmg" | cut -f1) MB"
-          perl -e 'alarm 180; exec @ARGV' sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg" || { t 'disk image not attached within 3 min'; exit 1; }
-          t attached; perl -e 'alarm 300; exec @ARGV' codesign --verify --deep --strict /Volumes/Docker/Docker.app || { t 'Docker.app signature not valid, or check over 5 min'; exit 1; }
+          perl "$GITHUB_WORKSPACE/mac/limit.pl" 180 sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg" || { t 'disk image not attached within 3 min'; exit 1; }
+          t attached; perl "$GITHUB_WORKSPACE/mac/limit.pl" 300 codesign --verify --deep --strict /Volumes/Docker/Docker.app || { t 'Docker.app signature not valid, or check over 5 min'; exit 1; }
           t "signature ok, version $(defaults read /Volumes/Docker/Docker.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)"
-          perl -e 'alarm 300; exec @ARGV' sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { t 'Docker Desktop did not install within 5 min'; exit 1; }
+          perl "$GITHUB_WORKSPACE/mac/limit.pl" 300 sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { t 'Docker Desktop did not install within 5 min'; exit 1; }
           t installed
           # Docker Desktop 4.103 no longer lands as /Applications/Docker.app for sure: find where it went.
           A=$(ls -d /Applications/Docker*.app "$HOME"/Applications/Docker*.app 2>/dev/null | head -1 || true)
@@ -96,9 +96,9 @@ jobs:
           [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true,"UseVirtualizationFrameworkRosetta":true}' > "$D/settings-store.json"
           echo "$A/Contents/Resources/bin" >> "$GITHUB_PATH"; export PATH="$PATH:$A/Contents/Resources/bin"
           # 4.102.0 pinned: 4.103.0 (2026-12-15) never brought its engine up on these machines.
-          t opening; perl -e 'alarm 60; exec @ARGV' open "$A" || t "open did not return within 60 s"; t opened
+          t opening; perl "$GITHUB_WORKSPACE/mac/limit.pl" 60 open "$A" || t "open did not return within 60 s"; t opened
           T=$(date +%s); AGAIN=0; N=0
-          until O=$(perl -e 'alarm 20; exec @ARGV' docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
+          until O=$(perl "$GITHUB_WORKSPACE/mac/limit.pl" 20 docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
             W=$(( $(date +%s) - T ))
             if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f "$A" || true; sleep 8; open "$A"; fi
             [ $W -gt 600 ] && { echo "engine not up after ${W} s"; tail -n 25 "$HOME"/Library/Containers/com.docker.docker/Data/log/host/com.docker.backend.log 2>/dev/null | cut -c1-200; exit 1; }
@@ -175,7 +175,7 @@ jobs:
           set -uo pipefail
           G=$1
           echo "== $G at $(date -u +%H:%M:%S)Z"
-          perl -e 'alarm 20; exec @ARGV' docker info > /dev/null 2>&1 || bash mac/relay-app.sh docker-start
+          perl "$GITHUB_WORKSPACE/mac/limit.pl" 20 docker info > /dev/null 2>&1 || bash mac/relay-app.sh docker-start
           bash mac/relay-app.sh start > /dev/null || echo "the app did not start before $G"
           bash "$RUNNER_TEMP/keys.sh"
           LOG="$RUNNER_TEMP/rows-$G.log"
