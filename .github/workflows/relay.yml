@@ -93,9 +93,11 @@ jobs:
           [ -n "$A" ] || { t "no Docker app after install: $(ls /Applications | tr '\n' ' ')"; exit 1; }
           t "app: $A"; echo "DOCKER_APP=$A" >> "$GITHUB_ENV"
           D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
-          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true,"UseVirtualizationFrameworkRosetta":true}' > "$D/settings-store.json"
+          # Rosetta exists on Apple silicon only: asked for on Intel, Docker's machine never starts (2026-12-16).
+          ROS=; [ "$(uname -m)" = arm64 ] && ROS=',"UseVirtualizationFrameworkRosetta":true'
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true'"$ROS"'}' > "$D/settings-store.json"
           echo "$A/Contents/Resources/bin" >> "$GITHUB_PATH"; export PATH="$PATH:$A/Contents/Resources/bin"
-          # 4.102.0 pinned: 4.103.0 (2026-12-15) never brought its engine up on these machines.
+          # 4.102.0 pinned while 4.103.0 is unproven here (its runs also had the Rosetta setting on Intel).
           t opening; perl "$GITHUB_WORKSPACE/mac/limit.pl" 60 open "$A" || t "open did not return within 60 s"; t opened
           T=$(date +%s); AGAIN=0; N=0
           until O=$(perl "$GITHUB_WORKSPACE/mac/limit.pl" 20 docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
