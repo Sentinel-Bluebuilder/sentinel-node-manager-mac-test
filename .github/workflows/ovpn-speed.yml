@@ -1,0 +1,44 @@
+# Why OpenVPN is slow in Docker on GitHub's Intel Mac: the same measurements there and on Linux. No chain, no money,
+# no secrets. Started by hand only.
+name: ovpn-speed
+on:
+  workflow_dispatch:
+defaults:
+  run:
+    shell: bash
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker Desktop (Mac only)
+        if: runner.os == 'macOS'
+        timeout-minutes: 25
+        run: |
+          set -uo pipefail
+          t() { echo "$(date -u +%H:%M:%S) $*"; }
+          perl mac/limit.pl 300 curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/247973/Docker.dmg" || { t 'download failed'; exit 1; }
+          perl mac/limit.pl 180 sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg" || { t 'not attached'; exit 1; }
+          perl mac/limit.pl 300 sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER" || { t 'not installed'; exit 1; }
+          A=$(ls -d /Applications/Docker*.app "$HOME"/Applications/Docker*.app 2>/dev/null | head -1 || true)
+          [ -n "$A" ] || { t 'no Docker app after install'; exit 1; }
+          D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
+          [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true}' > "$D/settings-store.json"
+          echo "$A/Contents/Resources/bin" >> "$GITHUB_PATH"; export PATH="$PATH:$A/Contents/Resources/bin"
+          perl mac/limit.pl 60 open "$A" || t 'open did not return within 60 s'
+          T=$(date +%s); AGAIN=0
+          until O=$(perl mac/limit.pl 20 docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
+            W=$(( $(date +%s) - T ))
+            if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then t "not ready after ${W} s: started once more"; AGAIN=1; pkill -f "$A" || true; sleep 8; open "$A"; fi
+            [ $W -gt 600 ] && { t "engine not up after ${W} s"; exit 1; }
+            sleep 5
+          done
+          t "engine $O after $(( $(date +%s) - T )) s"
+      - name: Measure
+        timeout-minutes: 15
+        run: bash mac/ovpn-speed.sh
