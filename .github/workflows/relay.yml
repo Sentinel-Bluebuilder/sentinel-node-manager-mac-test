@@ -81,7 +81,7 @@ jobs:
           ARCH=$( [ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64 ); echo "machine: $(uname -m), Docker Desktop for $ARCH"
           t() { echo "$(date -u +%H:%M:%S) $*"; }
           # Each part has its own time limit and says when it is done: a hang names itself.
-          t download; perl -e 'alarm 300; exec @ARGV' curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/Docker.dmg" || { t 'download failed or took over 5 min'; exit 1; }
+          t download; perl -e 'alarm 300; exec @ARGV' curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/$ARCH/247973/Docker.dmg" || { t 'download failed or took over 5 min'; exit 1; }
           t "downloaded $(du -m "$RUNNER_TEMP/Docker.dmg" | cut -f1) MB"
           perl -e 'alarm 180; exec @ARGV' sudo hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/Docker.dmg" || { t 'disk image not attached within 3 min'; exit 1; }
           t attached; perl -e 'alarm 300; exec @ARGV' codesign --verify --deep --strict /Volumes/Docker/Docker.app || { t 'Docker.app signature not valid, or check over 5 min'; exit 1; }
@@ -95,12 +95,14 @@ jobs:
           D="$HOME/Library/Group Containers/group.com.docker"; mkdir -p "$D"
           [ -f "$D/settings-store.json" ] || echo '{"AutoStart":false,"DisplayedOnboarding":true,"AnalyticsEnabled":false,"OpenUIOnStartupDisabled":true,"UseVirtualizationFrameworkRosetta":true}' > "$D/settings-store.json"
           echo "$A/Contents/Resources/bin" >> "$GITHUB_PATH"; export PATH="$PATH:$A/Contents/Resources/bin"
-          open "$A"
-          T=$(date +%s); AGAIN=0
+          # 4.102.0 pinned: 4.103.0 (2026-12-15) never brought its engine up on these machines.
+          t opening; perl -e 'alarm 60; exec @ARGV' open "$A" || t "open did not return within 60 s"; t opened
+          T=$(date +%s); AGAIN=0; N=0
           until O=$(perl -e 'alarm 20; exec @ARGV' docker info --format '{{.OSType}} {{.ServerVersion}}' 2>&1) && [[ "$O" == linux* ]]; do
             W=$(( $(date +%s) - T ))
             if [ $W -gt 240 ] && [ $AGAIN = 0 ]; then echo "Docker not ready after ${W} s: started once more"; AGAIN=1; pkill -f "$A" || true; sleep 8; open "$A"; fi
-            [ $W -gt 600 ] && { echo "engine not up after ${W} s"; exit 1; }
+            [ $W -gt 600 ] && { echo "engine not up after ${W} s"; tail -n 25 "$HOME"/Library/Containers/com.docker.docker/Data/log/host/com.docker.backend.log 2>/dev/null | cut -c1-200; exit 1; }
+            N=$((N+1)); [ $((N % 6)) = 0 ] && t "waiting ${W} s: $(echo "$O" | tail -1 | cut -c1-120)"
             sleep 5
           done
           echo "engine $O after $(( $(date +%s) - T )) s"
